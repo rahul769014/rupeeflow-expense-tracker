@@ -427,4 +427,65 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
     expect(dashRes.body.data.overall.totalExpensesPaise).toBeGreaterThan(0);
     expect(dashRes.body.data.categoryExpenseBreakdown.length).toBeGreaterThanOrEqual(4);
   });
+
+  it('auto-seeds demo user on login and resets demo transactions on logout without affecting regular users', async () => {
+    // Register a regular user with 1 custom transaction that must remain untouched
+    const { agent: regularAgent, csrfToken: regularCsrf, user: regularUser } = await registerAgent(
+      'Regular User',
+      'regular.user@example.com'
+    );
+    await regularAgent
+      .post('/api/transactions')
+      .set('X-CSRF-Token', regularCsrf)
+      .send({
+        type: 'expense',
+        title: 'Regular Coffee',
+        amount: '150.00',
+        categoryId: String(foodCat._id),
+        date: '2026-12-09',
+      })
+      .expect(201);
+
+    // Demo user does not exist yet in DB; logging in auto-seeds user + 15 transactions
+    const demoAgent = request.agent(app);
+    let demoCsrf = (await demoAgent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;
+
+    const demoLoginRes = await demoAgent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', demoCsrf)
+      .send({ email: 'demo@rupeeflow.app', password: 'Demo@1234' })
+      .expect(200);
+
+    const demoUserId = demoLoginRes.body.data.user.id;
+    demoCsrf = demoLoginRes.body.data.csrfToken;
+    expect(await Transaction.countDocuments({ userId: demoUserId })).toBe(15);
+
+    // Mutate demo data (add 1 custom transaction)
+    await demoAgent
+      .post('/api/transactions')
+      .set('X-CSRF-Token', demoCsrf)
+      .send({
+        type: 'expense',
+        title: 'Temporary Guest Expense',
+        amount: '999.00',
+        categoryId: String(foodCat._id),
+        date: '2026-12-09',
+      })
+      .expect(201);
+    expect(await Transaction.countDocuments({ userId: demoUserId })).toBe(16);
+
+    // Logging out as demo user wipes modifications and re-seeds exact 15 clean transactions
+    await demoAgent.post('/api/auth/logout').set('X-CSRF-Token', demoCsrf).expect(200);
+    expect(await Transaction.countDocuments({ userId: demoUserId })).toBe(15);
+    const guestEntry = await Transaction.findOne({
+      userId: demoUserId,
+      title: 'Temporary Guest Expense',
+    });
+    expect(guestEntry).toBeNull();
+
+    // Regular user's data remains completely untouched
+    expect(await Transaction.countDocuments({ userId: regularUser.id })).toBe(1);
+    const regularList = await regularAgent.get('/api/transactions').expect(200);
+    expect(regularList.body.data.transactions[0].title).toBe('Regular Coffee');
+  });
 });

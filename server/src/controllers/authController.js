@@ -6,6 +6,8 @@ import {
 } from '../config/cookies.js';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import { generateCsrfToken } from '../middleware/csrfMiddleware.js';
+import User from '../models/User.js';
+import { DEMO_USER_CREDENTIALS, resetDemoAccount } from '../seeds/seedCategories.js';
 import { getCurrentUser, loginUser, registerUser } from '../services/authService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -34,7 +36,22 @@ export const register = asyncHandler(async (req, res) => {
 });
 
 export const login = asyncHandler(async (req, res) => {
+  const normalizedEmail = req.validated.body.email.trim().toLowerCase();
+  const isDemoLogin = normalizedEmail === DEMO_USER_CREDENTIALS.email;
+
+  if (isDemoLogin) {
+    const demoExists = await User.exists({ email: DEMO_USER_CREDENTIALS.email });
+    if (!demoExists) {
+      await resetDemoAccount({ resetExistingTransactions: false });
+    }
+  }
+
   const { user, token } = await loginUser(req.validated.body);
+
+  if (user.email === DEMO_USER_CREDENTIALS.email) {
+    await resetDemoAccount({ resetExistingTransactions: true });
+  }
+
   const csrfToken = generateCsrfToken();
 
   setAuthCookie(res, token);
@@ -47,7 +64,14 @@ export const login = asyncHandler(async (req, res) => {
   });
 });
 
-export const logout = (_req, res) => {
+export const logout = asyncHandler(async (req, res) => {
+  if (req.user?.id) {
+    const currentUser = await User.findOne({ _id: req.user.id }).select('email').lean();
+    if (currentUser?.email === DEMO_USER_CREDENTIALS.email) {
+      await resetDemoAccount({ resetExistingTransactions: true });
+    }
+  }
+
   clearAuthCookie(res);
 
   return res.status(HTTP_STATUS.OK).json({
@@ -55,7 +79,7 @@ export const logout = (_req, res) => {
     message: 'Logged out successfully',
     data: null,
   });
-};
+});
 
 export const getMe = asyncHandler(async (req, res) => {
   const user = await getCurrentUser(req.user.id);

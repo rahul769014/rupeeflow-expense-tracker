@@ -205,10 +205,15 @@ function buildDemoTransactions(categoryMap, userId, referenceDate = new Date()) 
 }
 
 /**
- * Idempotently seeds the portfolio demo user and sample transactions without modifying other users.
+ * Idempotently ensures default categories and the portfolio demo user exist.
+ * When resetExistingTransactions is true, wipes and re-seeds ONLY demo@rupeeflow.app's transactions.
+ * Never modifies or deletes data for any other user account.
+ * @param {{ resetExistingTransactions?: boolean }} [options]
  * @returns {Promise<{ userCreated: boolean, transactionsInserted: number, totalDemoTransactions: number }>}
  */
-export async function seedDemoAccount() {
+export async function resetDemoAccount({ resetExistingTransactions = true } = {}) {
+  await seedDefaultCategories();
+
   const normalizedEmail = DEMO_USER_CREDENTIALS.email.toLowerCase();
   let demoUser = await User.findOne({ email: normalizedEmail });
   let userCreated = false;
@@ -223,8 +228,13 @@ export async function seedDemoAccount() {
     userCreated = true;
   }
 
-  const existingTxCount = await Transaction.countDocuments({ userId: demoUser._id });
+  let existingTxCount = await Transaction.countDocuments({ userId: demoUser._id });
   let transactionsInserted = 0;
+
+  if (resetExistingTransactions && existingTxCount > 0) {
+    await Transaction.deleteMany({ userId: demoUser._id });
+    existingTxCount = 0;
+  }
 
   if (existingTxCount === 0) {
     const defaultCategories = await Category.find({ isDefault: true, userId: null }).lean();
@@ -244,6 +254,14 @@ export async function seedDemoAccount() {
     transactionsInserted,
     totalDemoTransactions,
   };
+}
+
+/**
+ * Idempotently seeds the portfolio demo user and sample transactions without wiping existing demo data.
+ * @returns {Promise<{ userCreated: boolean, transactionsInserted: number, totalDemoTransactions: number }>}
+ */
+export async function seedDemoAccount() {
+  return resetDemoAccount({ resetExistingTransactions: false });
 }
 
 /**

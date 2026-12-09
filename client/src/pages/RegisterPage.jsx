@@ -84,7 +84,7 @@ export function RegisterPage() {
             name="name"
             type="text"
             autoComplete="name"
-            placeholder="Arjun Mehta"
+            placeholder="Enter your name"
             value={name}
             error={getFieldError('name')}
             onChange={(e) => {
@@ -99,7 +99,7 @@ export function RegisterPage() {
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="arjun.mehta@gmail.com"
+            placeholder="Enter your email"
             value={email}
             error={getFieldError('email')}
             onChange={(e) => {

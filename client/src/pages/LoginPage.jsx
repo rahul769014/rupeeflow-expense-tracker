@@ -102,7 +102,7 @@ export function LoginPage() {
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="arjun.mehta@gmail.com"
+            placeholder="Enter your email"
             value={email}
             error={localErrors.email}
             onChange={(e) => {

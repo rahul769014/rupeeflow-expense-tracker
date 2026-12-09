@@ -132,4 +132,7 @@ npm test
 cd client
 npm test
 npm run build
+
+# Playwright end-to-end tests against live Vercel + Render deployment
+npm run test:e2e
 ```

@@ -14,6 +14,8 @@ export function toUserDto(user) {
     id: String(user._id),
     name: user.name,
     email: user.email,
+    isPro: Boolean(user.isPro),
+    proUpgradedAt: user.proUpgradedAt || null,
     createdAt: user.createdAt,
   };
 }

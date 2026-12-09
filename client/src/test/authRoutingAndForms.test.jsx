@@ -173,21 +173,21 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     });
   });
 
-  it('renders approved MVP navigation in AppLayout without Budgets or Upgrade to Pro', () => {
+  it('renders approved navigation in AppLayout with Upgrade to Pro CTA and without Budgets', () => {
     renderApp({
       initialEntries: ['/dashboard'],
       authOverrides: {
         authStatus: 'authenticated',
         isAuthenticated: true,
-        user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com' },
+        user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com', isPro: false },
       },
     });
 
     expect(screen.getAllByRole('link', { name: /dashboard/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /transactions/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /settings/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /upgrade to pro/i }).length).toBeGreaterThan(0);
     expect(screen.queryByText(/budgets/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/upgrade to pro/i)).not.toBeInTheDocument();
   });
 
   it('allows updating profile name on SettingsPage and validates password change', async () => {

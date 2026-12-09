@@ -8,6 +8,7 @@ import { MonthlyCashFlowChart } from '../components/dashboard/MonthlyCashFlowCha
 import { RecentTransactionsCard } from '../components/dashboard/RecentTransactionsCard.jsx';
 import { fetchCategories } from '../store/slices/categorySlice.js';
 import { fetchDashboardData, setDashboardMonth } from '../store/slices/dashboardSlice.js';
+import { openUpgradeModal } from '../store/slices/uiSlice.js';
 import { getCurrentYearMonth } from '../utils/formatDate.js';
 
 export function DashboardPage() {
@@ -50,22 +51,40 @@ export function DashboardPage() {
         className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"
       >
         <div className="flex flex-col gap-0.5">
-          <h2 className="font-headline text-headline-md text-on-surface">Hi, {firstName}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-headline text-headline-md text-on-surface">Hi, {firstName}</h2>
+            {user?.isPro && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label text-label-md">
+                Pro
+              </span>
+            )}
+          </div>
           <p className="font-body text-body-sm text-on-surface-variant">
             Here&apos;s what&apos;s happening with your money — let&apos;s manage your expenses.
           </p>
         </div>
 
-        <label className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="font-label text-label-md text-on-surface-variant">Month</span>
-          <input
-            type="month"
-            aria-label="Dashboard month"
-            value={activeMonth}
-            onChange={(e) => dispatch(setDashboardMonth(e.target.value))}
-            className="rounded border border-outline-variant bg-surface-card px-3 py-1.5 font-body text-body-sm text-on-surface tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          {!user?.isPro && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => dispatch(openUpgradeModal())}
+            >
+              Upgrade to Pro (₹199)
+            </Button>
+          )}
+          <label className="flex items-center gap-2">
+            <span className="font-label text-label-md text-on-surface-variant">Month</span>
+            <input
+              type="month"
+              aria-label="Dashboard month"
+              value={activeMonth}
+              onChange={(e) => dispatch(setDashboardMonth(e.target.value))}
+              className="rounded border border-outline-variant bg-surface-card px-3 py-1.5 font-body text-body-sm text-on-surface tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </label>
+        </div>
       </section>
 
       {error && (

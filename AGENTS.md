@@ -14,7 +14,7 @@
    - **Unified Transactions Flow:** Build `/transactions` with **Add Income** and **Add Expense** modals. Do **not** build separate `/income` or `/expenses` pages.
    - **Auth Scope:** Registration requires `name`, `email`, `password`, and `confirmPassword`. Do **not** implement `Continue with Google` or `Continue as Guest` in the MVP.
    - **Dashboard Scope:** Render **Monthly Cash Flow** and **Category Expense Breakdown** charts on `/dashboard`. Do **not** render `Latest Budgets` or a separate `/reports` page in the MVP.
-   - **No Subscriptions / No Phase-2 Leakage:** Remove all `Upgrade to Pro`, pricing tiers, `My Budgets`, `Recurring` badges, custom category CRUD, and CSV/PDF export from the MVP. Razorpay Test Mode is strictly deferred to post-core-MVP as a standalone `/test-checkout` demo.
+   - **No Subscriptions / Post-Core-MVP Scope:** Remove recurring pricing tiers, `My Budgets`, `Recurring` badges, custom category CRUD, and CSV/PDF export. Post-core-MVP **Razorpay Standard Checkout (Test Mode)** is implemented as a one-time **RupeeFlow Pro (₹199)** upgrade (`Upgrade to Pro (₹199)` modal + `POST /api/payments/create-order` + `POST /api/payments/verify`).
    - **No AI Services:** Never add AI/LLM features or Open Banking integrations.
 3. **Stop on New Conflicts:** If you encounter an unspecified requirement or contradiction between documents during implementation, stop and ask for clarification instead of guessing.
 4. **Keep Docs & Code Synced:** Do not silently alter API contracts, DB schemas, or design tokens in code without updating the corresponding `.md` specification upon approval.
@@ -94,7 +94,7 @@ Follow the exact two-root layout defined in `ARCHITECTURE.md` Section 5:
 
 ## 6. MongoDB & Mongoose Rules (`DATABASE.md`)
 
-1. **MVP Collections Only:** Create models only for `users`, `categories`, and `transactions`. Do not create `budgets` or `test_payments` models in the MVP.
+1. **Approved Collections:** Create models only for `users`, `categories`, `transactions`, and `payments` (post-core-MVP Razorpay Test Mode). Do not create `budgets` or recurring subscription models.
 2. **Integer Paise Storage:** Convert validated `amount` to `amountPaise = Math.round(amount * 100)` (`Number.isInteger`, `>= 1`) before writing, and compute all sums/balances in integer paise.
 3. **Category Consistency:** Seed the 14 default `PRD.md` categories idempotently (`upsert` on `{ slug, type, userId: null }`). Before saving or updating a transaction, verify `category` exists and `category.type === effectiveTransactionType`.
 4. **Mandatory Backend Ownership Scoping:**

@@ -25,6 +25,8 @@ export function getEnv() {
     clientUrl,
     clientOrigins: clientOrigins.length > 0 ? clientOrigins : ['http://localhost:5173'],
     cookieSameSite,
+    razorpayKeyId: process.env.RAZORPAY_KEY_ID?.trim() || '',
+    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET?.trim() || '',
   };
 }
 

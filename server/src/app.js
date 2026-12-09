@@ -10,7 +10,19 @@ const app = express();
 // Trust the first reverse-proxy hop (Render/Vercel) for rate limiting and secure cookies
 app.set('trust proxy', 1);
 
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", 'https://checkout.razorpay.com'],
+        frameSrc: ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
+        connectSrc: ["'self'", 'https://api.razorpay.com', 'https://lumberjack.razorpay.com'],
+        imgSrc: ["'self'", 'data:', 'https://checkout.razorpay.com'],
+      },
+    },
+  })
+);
 app.use(createCorsMiddleware());
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());

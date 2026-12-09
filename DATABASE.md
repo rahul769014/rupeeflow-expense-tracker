@@ -250,8 +250,9 @@ Practical, zero-cost-friendly considerations for a portfolio MERN project:
 
 | Scope Tier | Collections Included | Notes |
 | :--- | :--- | :--- |
-| **MVP (Build Now)** | `users`, `categories` (14 seeded defaults), `transactions` (unified income + expense, integer `amountPaise`, optional `paymentMethod`) | Directly supports Auth, Dashboard KPIs + 2 charts, unified `/transactions` CRUD + search/filter/sort/pagination, and `/settings`. |
-| **Phase 2 / Post-Core-MVP** *(Do NOT create collections yet)* | • **Post-MVP Razorpay:** `test_payments` (orderId, paymentId, signatureVerified, amountPaise, status, `userId`)<br>• **Phase 2 Budgets:** `budgets` (`userId`, `categoryId`, limitPaise, month, year)<br>• **Phase 2 Custom Categories:** Uses existing `categories.userId` field (no new collection needed) | Strictly excluded from initial MVP migrations/models. No subscription plans, billing cycles, or paid membership collections will ever be created. |
+| **Core MVP** | `users`, `categories` (14 seeded defaults), `transactions` (unified income + expense, integer `amountPaise`, optional `paymentMethod`) | Directly supports Auth, Dashboard KPIs + 2 charts, unified `/transactions` CRUD + search/filter/sort/pagination, and `/settings`. |
+| **Post-Core-MVP (Implemented)** | • **Razorpay Test Mode (`payments` + `users.isPro` / `proUpgradedAt`):** `payments` (`userId`, `razorpayOrderId`, `razorpayPaymentId`, `razorpaySignature` (`select: false`), `amount`, `currency`, `receipt`, `status`) | Supports one-time ₹199 RupeeFlow Pro upgrade with HMAC-SHA256 verification. |
+| **Phase 2 (Deferred)** | • **Phase 2 Budgets:** `budgets` (`userId`, `categoryId`, limitPaise, month, year)<br>• **Phase 2 Custom Categories:** Uses existing `categories.userId` field (no new collection needed) | Excluded from current codebase; no recurring subscription billing collections exist. |
 
 ---
 
@@ -262,7 +263,7 @@ All prior database ambiguities from `ARCHITECTURE.md` have been resolved by stak
 2. **Monetary Format:** `amountPaise` stored as positive integer paise (`100 paise = ₹1`).
 3. **Payment Method:** Optional `paymentMethod` (`'Cash'` | `'Digital / UPI'`) on `transactions`.
 4. **Categories:** Seeded `categories` collection with the **14 `PRD.md` default categories**; custom categories deferred to Phase 2.
-5. **Auth Model:** `users` stores `name`, `email`, `passwordHash` only (no Google OAuth or Guest accounts).
+5. **Auth Model:** `users` stores `name`, `email`, `passwordHash`, `isPro`, and `proUpgradedAt` (no Google OAuth or Guest accounts).
 6. **Unified Ledger:** Single `transactions` collection and unified `/transactions` UI (no separate `/income` or `/expenses` pages/collections).
-7. **No Subscription / Budget Collections in MVP:** Budgets deferred to Phase 2; `Upgrade to Pro` removed; Razorpay reserved solely for post-MVP Test Checkout Demo.
+7. **Post-Core-MVP Razorpay Test Mode:** Added `payments` collection and `users.isPro` / `users.proUpgradedAt` for the one-time ₹199 Test Mode upgrade; recurring subscriptions and `budgets` remain excluded.
 8. **Soft Assumption (Ready for Implementation):** Maximum transaction safety cap set at `100000000000` paise (`₹100 Crore`) and `note` capped at `500` characters to guard against oversized payloads; adjustable if needed in `API.md`.

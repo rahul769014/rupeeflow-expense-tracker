@@ -110,6 +110,9 @@ const authSlice = createSlice({
       state.authStatus = 'unauthenticated';
       state.sessionExpiredMessage = 'Your session has expired. Please log in again.';
     },
+    setAuthenticatedUser(state, action) {
+      state.user = action.payload || state.user;
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -208,7 +211,11 @@ const authSlice = createSlice({
   },
 });
 
-export const { clearAuthError, clearSessionExpiredMessage, forceSessionExpired } =
-  authSlice.actions;
+export const {
+  clearAuthError,
+  clearSessionExpiredMessage,
+  forceSessionExpired,
+  setAuthenticatedUser,
+} = authSlice.actions;
 
 export default authSlice.reducer;

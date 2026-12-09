@@ -24,6 +24,14 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Password hash is required'],
       select: false,
     },
+    isPro: {
+      type: Boolean,
+      default: false,
+    },
+    proUpgradedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

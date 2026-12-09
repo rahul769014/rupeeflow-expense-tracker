@@ -562,6 +562,23 @@ Permanently deletes an existing transaction owned by `req.user.id` (`findOneAndD
 
 ---
 
+### 4.7 Payments (`/api/payments` — Post-Core-MVP Razorpay Test Mode)
+
+#### `POST /api/payments/create-order`
+Creates a ₹199 (`19900` paise, `INR`) Razorpay Test Mode order and saves a `Payment` record scoped to `req.user.id`.
+- **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
+- **201 Created:** Returns `{ success: true, message: "Razorpay order created", data: { orderId, amount: 19900, currency: "INR", keyId } }`.
+- **Errors:** `409` if user already has `isPro: true`, `503` if Razorpay env keys are not configured.
+
+#### `POST /api/payments/verify`
+Verifies `razorpay_order_id + "|" + razorpay_payment_id` against `razorpay_signature` using HMAC-SHA256 (`RAZORPAY_KEY_SECRET`), updates `Payment` to `paid`, sets `User.isPro = true` and `proUpgradedAt`, and returns the updated user DTO.
+- **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
+- **Body:** `{ razorpay_order_id, razorpay_payment_id, razorpay_signature }`
+- **200 OK:** Returns `{ success: true, message: "Welcome to RupeeFlow Pro!", data: { user: { ..., isPro: true, proUpgradedAt }, orderId, paymentId } }`.
+- **Errors:** `400` invalid/tampered signature (marks payment `failed`), `404` order not found or owned by another user.
+
+---
+
 ## 5. HTTP Status Code & Error Reference
 
 | Status Code | Meaning | Typical Trigger |

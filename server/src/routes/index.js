@@ -4,6 +4,7 @@ import { HTTP_STATUS } from '../constants/httpStatus.js';
 import authRoutes from './authRoutes.js';
 import categoryRoutes from './categoryRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
+import paymentRoutes from './paymentRoutes.js';
 import transactionRoutes from './transactionRoutes.js';
 import userRoutes from './userRoutes.js';
 
@@ -35,5 +36,6 @@ router.use('/users', userRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/transactions', transactionRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/payments', paymentRoutes);
 
 export default router;

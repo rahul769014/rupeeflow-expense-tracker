@@ -473,4 +473,82 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
       )
     ).toBe(false);
   });
+
+  it('opens Upgrade to Pro modal, creates Razorpay order, verifies signature, and displays Pro badge', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const target = String(url);
+      if (target.includes('/categories')) {
+        return createJsonResponse({ success: true, data: { categories: MOCK_CATEGORIES } });
+      }
+      if (target.includes('/dashboard/summary')) {
+        return createJsonResponse({ success: true, data: MOCK_DASHBOARD });
+      }
+      if (target.endsWith('/payments/create-order') && init?.method === 'POST') {
+        return createJsonResponse(
+          {
+            success: true,
+            data: {
+              orderId: 'order_test_123',
+              amount: 19900,
+              currency: 'INR',
+              keyId: 'rzp_test_demo_key',
+            },
+          },
+          201
+        );
+      }
+      if (target.endsWith('/payments/verify') && init?.method === 'POST') {
+        return createJsonResponse({
+          success: true,
+          message: 'Welcome to RupeeFlow Pro!',
+          data: {
+            user: {
+              id: 'u1',
+              name: 'Arjun Mehta',
+              email: 'arjun@example.com',
+              isPro: true,
+              proUpgradedAt: '2026-12-09T08:00:00.000Z',
+            },
+            orderId: 'order_test_123',
+            paymentId: 'pay_test_456',
+          },
+        });
+      }
+      return createJsonResponse({ success: false, message: 'Unexpected call' }, 404);
+    });
+
+    window.Razorpay = vi.fn().mockImplementation((options) => ({
+      on: vi.fn(),
+      open: vi.fn(() => {
+        options.handler({
+          razorpay_order_id: 'order_test_123',
+          razorpay_payment_id: 'pay_test_456',
+          razorpay_signature: 'valid_sig_789',
+        });
+      }),
+    }));
+
+    try {
+      const { store } = renderAuthenticatedApp('/dashboard');
+      await screen.findByText('Hi, Arjun');
+
+      fireEvent.click(screen.getByRole('button', { name: /upgrade to pro \(₹199\)/i }));
+      expect(await screen.findByText('Upgrade to RupeeFlow Pro')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /pay ₹199 with razorpay/i }));
+
+      await waitFor(() => {
+        expect(store.getState().auth.user?.isPro).toBe(true);
+      });
+
+      expect(screen.getByText('RupeeFlow Pro')).toBeInTheDocument();
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => String(url).endsWith('/payments/verify') && init?.method === 'POST'
+        )
+      ).toBe(true);
+    } finally {
+      delete window.Razorpay;
+    }
+  });
 });

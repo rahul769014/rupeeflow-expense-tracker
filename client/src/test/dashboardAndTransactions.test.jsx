@@ -476,6 +476,7 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
 
   it('navigates /upgrade -> /upgrade/checkout, switches payment tabs, verifies Razorpay payment, and redirects to /payments', async () => {
     let paid = false;
+    const thirtyDaysLater = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       const target = String(url);
       if (target.includes('/categories')) {
@@ -502,6 +503,8 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
                   },
                 ]
               : [],
+            nextBillingDate: paid ? thirtyDaysLater : null,
+            daysRemaining: paid ? 30 : 0,
           },
         });
       }
@@ -530,7 +533,10 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
               name: 'Arjun Mehta',
               email: 'arjun@example.com',
               isPro: true,
+              isProExpired: false,
+              daysRemaining: 30,
               proUpgradedAt: '2026-12-09T08:00:00.000Z',
+              proExpiresAt: thirtyDaysLater,
             },
             orderId: 'order_test_123',
             paymentId: 'pay_test_456',
@@ -579,6 +585,7 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
 
       expect(await screen.findByText('Monthly Razorpay Invoices')).toBeInTheDocument();
       expect(await screen.findByText('pay_test_456')).toBeInTheDocument();
+      expect(screen.getByText(/Active · 30d left/i)).toBeInTheDocument();
       expect(
         fetchMock.mock.calls.some(
           ([url, init]) => String(url).endsWith('/payments/verify') && init?.method === 'POST'

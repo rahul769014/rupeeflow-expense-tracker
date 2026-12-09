@@ -283,6 +283,59 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     expect(screen.getByText('₹30.36')).toBeInTheDocument();
   });
 
+  it('displays 30-day countdown when active Pro and renewal prompt when Pro is expired on /upgrade', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      createJsonResponse({ success: true, data: { payments: [], nextBillingDate: null, daysRemaining: 0 } })
+    );
+
+    const futureExpiry = new Date(Date.now() + 29.5 * 24 * 60 * 60 * 1000).toISOString();
+    renderApp({
+      initialEntries: ['/upgrade'],
+      authOverrides: {
+        authStatus: 'authenticated',
+        isAuthenticated: true,
+        user: {
+          id: 'u-active',
+          name: 'Active Pro',
+          email: 'active@example.com',
+          isPro: true,
+          isProExpired: false,
+          daysRemaining: 30,
+          proExpiresAt: futureExpiry,
+        },
+      },
+    });
+
+    expect(await screen.findByText('30-Day Subscription Counter')).toBeInTheDocument();
+    expect(screen.getByText('30 of 30 days remaining')).toBeInTheDocument();
+    const extendLinks = screen.getAllByRole('link', { name: /extend \+30 days/i });
+    expect(extendLinks.length).toBeGreaterThan(0);
+    expect(extendLinks[0]).toHaveAttribute('href', '/upgrade/checkout');
+
+    // Expired Pro state
+    const pastExpiry = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    renderApp({
+      initialEntries: ['/upgrade'],
+      authOverrides: {
+        authStatus: 'authenticated',
+        isAuthenticated: true,
+        user: {
+          id: 'u-expired',
+          name: 'Expired Pro',
+          email: 'expired@example.com',
+          isPro: false,
+          isProExpired: true,
+          daysRemaining: 0,
+          proExpiresAt: pastExpiry,
+        },
+      },
+    });
+
+    expect(await screen.findByText('Your 30-day Pro plan has expired')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /renew pro plan \(₹199\)/i })).toBeInTheDocument();
+    expect(screen.getAllByText('Pro Expired · Renew').length).toBeGreaterThan(0);
+  });
+
   it('allows updating profile name on SettingsPage and validates password change', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       const target = String(url);
@@ -395,7 +448,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     expect(screen.getByText('order_fail_2')).toBeInTheDocument();
     expect(screen.getByText('Paid')).toBeInTheDocument();
     expect(screen.getByText('Failed')).toBeInTheDocument();
-    expect(screen.getByText('Pro Member')).toBeInTheDocument();
+    expect(screen.getByText(/Pro Member · \d+d left/i)).toBeInTheDocument();
     expect(screen.getByText('RupeeFlow Pro — Active')).toBeInTheDocument();
     expect(screen.getByText('INR (₹) — Indian Numbering System (1,00,000)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /export transactions \(csv\)/i })).toBeInTheDocument();

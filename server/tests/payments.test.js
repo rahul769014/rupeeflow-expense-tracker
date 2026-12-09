@@ -193,7 +193,10 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
       .expect(200);
 
     expect(verifyRes.body.data.user.isPro).toBe(true);
+    expect(verifyRes.body.data.user.isProExpired).toBe(false);
     expect(verifyRes.body.data.user.proUpgradedAt).toBeTruthy();
+    expect(verifyRes.body.data.user.proExpiresAt).toBeTruthy();
+    expect(verifyRes.body.data.user.daysRemaining).toBe(30);
 
     const paidPayment = await Payment.findOne({ razorpayOrderId: orderId });
     expect(paidPayment.status).toBe('paid');
@@ -201,13 +204,89 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
 
     const meRes = await agentA.get('/api/auth/me').expect(200);
     expect(meRes.body.data.user.isPro).toBe(true);
+    expect(meRes.body.data.user.daysRemaining).toBe(30);
 
-    // Duplicate upgrade prevented with 409
-    await agentA
+    const historyRes = await agentA.get('/api/payments/history').expect(200);
+    expect(historyRes.body.data.daysRemaining).toBe(30);
+    expect(historyRes.body.data.nextBillingDate).toBe(meRes.body.data.user.proExpiresAt);
+
+    // Extending an active Pro plan creates a renewal order and adds +30 days
+    const extendOrderRes = await agentA
       .post('/api/payments/create-order')
       .set('X-CSRF-Token', csrfA)
       .send({})
-      .expect(409);
+      .expect(201);
+    const extendPayId = 'pay_extend_123';
+    const extendSig = computeRazorpaySignature(
+      extendOrderRes.body.data.orderId,
+      extendPayId,
+      TEST_KEY_SECRET
+    );
+    const extendVerifyRes = await agentA
+      .post('/api/payments/verify')
+      .set('X-CSRF-Token', csrfA)
+      .send({
+        razorpay_order_id: extendOrderRes.body.data.orderId,
+        razorpay_payment_id: extendPayId,
+        razorpay_signature: extendSig,
+      })
+      .expect(200);
+
+    expect(extendVerifyRes.body.data.user.isPro).toBe(true);
+    expect(extendVerifyRes.body.data.user.daysRemaining).toBeGreaterThanOrEqual(59);
+  });
+
+  it('auto-expires past proExpiresAt on /api/auth/me and allows purchasing a 30-day renewal', async () => {
+    const { agent, csrfToken, user } = await registerAgent(
+      'Expired Pro User',
+      'expired.pro@example.com'
+    );
+
+    const pastExpiry = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const pastUpgradedAt = new Date(Date.now() - 32 * 24 * 60 * 60 * 1000);
+    await User.findOneAndUpdate(
+      { _id: user.id },
+      { $set: { isPro: true, proUpgradedAt: pastUpgradedAt, proExpiresAt: pastExpiry } }
+    );
+
+    const meExpiredRes = await agent.get('/api/auth/me').expect(200);
+    expect(meExpiredRes.body.data.user.isPro).toBe(false);
+    expect(meExpiredRes.body.data.user.isProExpired).toBe(true);
+    expect(meExpiredRes.body.data.user.daysRemaining).toBe(0);
+
+    const dbUserAfterExpire = await User.findOne({ _id: user.id });
+    expect(dbUserAfterExpire.isPro).toBe(false);
+
+    // Expired user can purchase a renewal order and restore 30-day Pro status
+    const renewOrderRes = await agent
+      .post('/api/payments/create-order')
+      .set('X-CSRF-Token', csrfToken)
+      .send({})
+      .expect(201);
+
+    const renewPayId = 'pay_renew_789';
+    const renewSig = computeRazorpaySignature(
+      renewOrderRes.body.data.orderId,
+      renewPayId,
+      TEST_KEY_SECRET
+    );
+
+    const renewVerifyRes = await agent
+      .post('/api/payments/verify')
+      .set('X-CSRF-Token', csrfToken)
+      .send({
+        razorpay_order_id: renewOrderRes.body.data.orderId,
+        razorpay_payment_id: renewPayId,
+        razorpay_signature: renewSig,
+      })
+      .expect(200);
+
+    expect(renewVerifyRes.body.data.user.isPro).toBe(true);
+    expect(renewVerifyRes.body.data.user.isProExpired).toBe(false);
+    expect(renewVerifyRes.body.data.user.daysRemaining).toBe(30);
+    expect(new Date(renewVerifyRes.body.data.user.proExpiresAt).getTime()).toBeGreaterThan(
+      Date.now() + 29 * 24 * 60 * 60 * 1000
+    );
   });
 
   it('lists authenticated user payment history in reverse chronological order and isolates other users', async () => {

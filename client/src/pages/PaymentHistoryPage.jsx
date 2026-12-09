@@ -7,9 +7,10 @@ import { EmptyState } from '../components/common/EmptyState.jsx';
 import { Modal } from '../components/common/Modal.jsx';
 import { Skeleton } from '../components/common/Skeleton.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
-import { fetchPaymentHistory } from '../services/paymentService.js';
+import { fetchPaymentHistorySummary } from '../services/paymentService.js';
 import { formatInrFromPaise } from '../utils/formatCurrency.js';
 import { formatDisplayDate } from '../utils/formatDate.js';
+import { useSubscriptionTimer } from '../utils/subscriptionTimer.js';
 
 const STATUS_META = {
   paid: {
@@ -48,20 +49,29 @@ function formatInrTwoDecimals(paise = 0) {
 export function PaymentHistoryPage() {
   const user = useSelector((state) => state.auth.user);
   const isPro = Boolean(user?.isPro);
+  const isProExpired = Boolean(user?.isProExpired);
 
   const [payments, setPayments] = useState([]);
+  const [nextBillingDate, setNextBillingDate] = useState(user?.proExpiresAt || null);
+  const [apiDaysRemaining, setApiDaysRemaining] = useState(user?.daysRemaining ?? 0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
+  const effectiveExpiresAt = nextBillingDate || user?.proExpiresAt || null;
+  const timer = useSubscriptionTimer(effectiveExpiresAt, isPro);
+  const effectiveDaysRemaining = timer.hasExpiry ? timer.daysRemaining : apiDaysRemaining;
+
   const loadPayments = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const items = await fetchPaymentHistory();
-      setPayments(items);
+      const summary = await fetchPaymentHistorySummary();
+      setPayments(summary.payments);
+      setNextBillingDate(summary.nextBillingDate);
+      setApiDaysRemaining(summary.daysRemaining);
     } catch (err) {
       setError(err?.message || 'Unable to load payment history.');
     } finally {
@@ -110,25 +120,45 @@ export function PaymentHistoryPage() {
             <div>
               <p className="font-body text-body-sm text-on-surface-variant">Current Plan</p>
               <h2 className="font-headline text-headline-md text-on-surface mt-0.5">
-                {isPro ? 'RupeeFlow Pro' : 'Free Plan'}
+                {isPro ? 'RupeeFlow Pro' : isProExpired ? 'Pro Expired' : 'Free Plan'}
               </h2>
             </div>
             <span
               className={[
-                'px-2.5 py-0.5 rounded-full font-label text-label-md shrink-0',
+                'px-2.5 py-0.5 rounded-full font-label text-label-md shrink-0 tabular-nums',
                 isPro
                   ? 'bg-income-container text-on-income-container'
-                  : 'bg-surface-subtle text-on-surface-variant border border-outline-variant',
+                  : isProExpired
+                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                    : 'bg-surface-subtle text-on-surface-variant border border-outline-variant',
               ].join(' ')}
             >
-              {isPro ? 'Active' : 'Free'}
+              {isPro
+                ? `Active · ${effectiveDaysRemaining}d left`
+                : isProExpired
+                  ? 'Expired'
+                  : 'Free'}
             </span>
           </div>
-          <p className="font-body text-body-sm text-on-surface-variant">
-            {isPro && user?.proUpgradedAt
-              ? `Activated on ${formatDisplayDate(user.proUpgradedAt)}`
-              : 'Upgrade anytime for full Pro access'}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+              {isPro
+                ? timer.hasExpiry
+                  ? timer.countdownText
+                  : `${effectiveDaysRemaining} days remaining`
+                : isProExpired
+                  ? 'Your 30-day plan has ended'
+                  : 'Upgrade anytime for full Pro access'}
+            </p>
+            {isProExpired && (
+              <Link
+                to="/upgrade"
+                className="font-label text-label-md text-primary hover:text-primary-hover shrink-0"
+              >
+                Renew Now →
+              </Link>
+            )}
+          </div>
         </article>
 
         <article className="bg-surface-card rounded-md border border-outline-variant p-4 shadow-sm flex flex-col justify-between gap-2">
@@ -146,7 +176,11 @@ export function PaymentHistoryPage() {
             </span>
           </div>
           <p className="font-body text-body-sm text-on-surface-variant">
-            {isPro ? 'UPI / Razorpay Checkout' : '₹199.00/month when upgraded'}
+            {isPro && effectiveExpiresAt
+              ? `Renews on ${formatDisplayDate(effectiveExpiresAt)}`
+              : isProExpired && effectiveExpiresAt
+                ? `Expired on ${formatDisplayDate(effectiveExpiresAt)}`
+                : '₹199.00/month when upgraded'}
           </p>
         </article>
 

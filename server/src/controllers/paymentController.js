@@ -27,10 +27,10 @@ export const verifyPayment = asyncHandler(async (req, res) => {
 });
 
 export const getPaymentHistory = asyncHandler(async (req, res) => {
-  const payments = await listUserPayments(req.user.id);
+  const data = await listUserPayments(req.user.id);
 
   return res.status(HTTP_STATUS.OK).json({
     success: true,
-    data: { payments },
+    data,
   });
 });

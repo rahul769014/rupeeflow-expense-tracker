@@ -32,6 +32,10 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    proExpiresAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

@@ -570,21 +570,21 @@ Permanently deletes all transactions owned by `req.user.id` (`Transaction.delete
 ### 4.7 Payments (`/api/payments` — Post-Core-MVP Razorpay Test Mode)
 
 #### `GET /api/payments/history`
-Retrieves all Razorpay checkout records owned by `req.user.id` sorted reverse chronologically (`createdAt: -1`).
+Retrieves all Razorpay checkout records owned by `req.user.id` sorted reverse chronologically (`createdAt: -1`), along with `nextBillingDate` (`proExpiresAt` when active, else `null`) and `daysRemaining`.
 - **Auth / CSRF:** **Required** / No
-- **200 OK:** Returns `{ success: true, data: { payments: [{ id, razorpayOrderId, razorpayPaymentId, amount, amountRupees, currency, status, description, createdAt }] } }`.
+- **200 OK:** Returns `{ success: true, data: { payments: [{ id, razorpayOrderId, razorpayPaymentId, amount, amountRupees, currency, status, description, createdAt }], nextBillingDate, daysRemaining } }`.
 
 #### `POST /api/payments/create-order`
-Creates a ₹199 (`19900` paise, `INR`) Razorpay Test Mode order and saves a `Payment` record scoped to `req.user.id`.
+Creates a ₹199 (`19900` paise, `INR`) Razorpay Test Mode order and saves a `Payment` record scoped to `req.user.id` (supports initial upgrade, expired renewal, and active +30-day extension).
 - **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
 - **201 Created:** Returns `{ success: true, message: "Razorpay order created", data: { orderId, amount: 19900, currency: "INR", keyId } }`.
-- **Errors:** `409` if user already has `isPro: true`, `503` if Razorpay env keys are not configured.
+- **Errors:** `503` if Razorpay env keys are not configured.
 
 #### `POST /api/payments/verify`
-Verifies `razorpay_order_id + "|" + razorpay_payment_id` against `razorpay_signature` using HMAC-SHA256 (`RAZORPAY_KEY_SECRET`), updates `Payment` to `paid`, sets `User.isPro = true` and `proUpgradedAt`, and returns the updated user DTO.
+Verifies `razorpay_order_id + "|" + razorpay_payment_id` against `razorpay_signature` using HMAC-SHA256 (`RAZORPAY_KEY_SECRET`), updates `Payment` to `paid`, sets `User.isPro = true`, `proUpgradedAt`, and extends `proExpiresAt` by 30 days from `max(now, currentProExpiresAt)`, returning the updated user DTO (`isPro`, `isProExpired`, `daysRemaining`, `proUpgradedAt`, `proExpiresAt`).
 - **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
 - **Body:** `{ razorpay_order_id, razorpay_payment_id, razorpay_signature }`
-- **200 OK:** Returns `{ success: true, message: "Welcome to RupeeFlow Pro!", data: { user: { ..., isPro: true, proUpgradedAt }, orderId, paymentId } }`.
+- **200 OK:** Returns `{ success: true, message: "Welcome to RupeeFlow Pro!", data: { user: { ..., isPro: true, isProExpired: false, daysRemaining: 30, proUpgradedAt, proExpiresAt }, orderId, paymentId } }`.
 - **Errors:** `400` invalid/tampered signature (marks payment `failed`), `404` order not found or owned by another user.
 
 ---

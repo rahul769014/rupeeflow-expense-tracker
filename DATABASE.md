@@ -251,7 +251,7 @@ Practical, zero-cost-friendly considerations for a portfolio MERN project:
 | Scope Tier | Collections Included | Notes |
 | :--- | :--- | :--- |
 | **Core MVP** | `users`, `categories` (14 seeded defaults), `transactions` (unified income + expense, integer `amountPaise`, optional `paymentMethod`) | Directly supports Auth, Dashboard KPIs + 2 charts, unified `/transactions` CRUD + search/filter/sort/pagination, and `/settings`. |
-| **Post-Core-MVP (Implemented)** | • **Razorpay Test Mode (`payments` + `users.isPro` / `proUpgradedAt`):** `payments` (`userId`, `razorpayOrderId`, `razorpayPaymentId`, `razorpaySignature` (`select: false`), `amount`, `currency`, `receipt`, `status`) | Supports one-time ₹199 RupeeFlow Pro upgrade with HMAC-SHA256 verification. |
+| **Post-Core-MVP (Implemented)** | • **Razorpay Test Mode (`payments` + `users.isPro` / `proUpgradedAt` / `proExpiresAt`):** `payments` (`userId`, `razorpayOrderId`, `razorpayPaymentId`, `razorpaySignature` (`select: false`), `amount`, `currency`, `receipt`, `status`) | Supports renewable 30-day ₹199 RupeeFlow Pro subscription with HMAC-SHA256 verification. |
 | **Phase 2 (Deferred)** | • **Phase 2 Budgets:** `budgets` (`userId`, `categoryId`, limitPaise, month, year)<br>• **Phase 2 Custom Categories:** Uses existing `categories.userId` field (no new collection needed) | Excluded from current codebase; no recurring subscription billing collections exist. |
 
 ---

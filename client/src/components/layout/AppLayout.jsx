@@ -10,6 +10,7 @@ import {
 import { ConfirmDialog } from '../transactions/ConfirmDialog.jsx';
 import { TransactionDetailModal } from '../transactions/TransactionDetailModal.jsx';
 import { TransactionFormModal } from '../transactions/TransactionFormModal.jsx';
+import { useSubscriptionTimer } from '../../utils/subscriptionTimer.js';
 import { BrandLogo } from './BrandLogo.jsx';
 
 const NAV_ITEMS = [
@@ -45,6 +46,12 @@ export function AppLayout() {
   const pageTitle = PAGE_TITLES[location.pathname] || 'RupeeFlow';
   const isPaymentsRoute = location.pathname === '/payments';
   const initials = getInitials(user?.name);
+  const timer = useSubscriptionTimer(user?.proExpiresAt, Boolean(user?.isPro));
+  const activeDaysLeftLabel = timer.hasExpiry
+    ? timer.shortLabel
+    : user?.daysRemaining
+      ? `${user.daysRemaining}d left`
+      : '30d left';
 
   useEffect(() => {
     dispatch(setMobileDrawerOpen(false));
@@ -119,11 +126,15 @@ export function AppLayout() {
                 workspace_premium
               </span>
               <span className="font-label text-label-md">
-                {user?.isPro ? 'RupeeFlow Pro' : 'Upgrade to Pro'}
+                {user?.isPro
+                  ? 'RupeeFlow Pro'
+                  : user?.isProExpired
+                    ? 'Pro Expired · Renew'
+                    : 'Upgrade to Pro'}
               </span>
             </span>
             <span className="font-label text-label-sm tabular-nums">
-              {user?.isPro ? 'Active' : '₹199'}
+              {user?.isPro ? activeDaysLeftLabel : user?.isProExpired ? 'Renew' : '₹199'}
             </span>
           </NavLink>
           <button
@@ -212,11 +223,15 @@ export function AppLayout() {
                     workspace_premium
                   </span>
                   <span className="font-label text-label-md">
-                    {user?.isPro ? 'RupeeFlow Pro' : 'Upgrade to Pro'}
+                    {user?.isPro
+                      ? 'RupeeFlow Pro'
+                      : user?.isProExpired
+                        ? 'Pro Expired · Renew'
+                        : 'Upgrade to Pro'}
                   </span>
                 </span>
                 <span className="font-label text-label-sm tabular-nums">
-                  {user?.isPro ? 'Active' : '₹199'}
+                  {user?.isPro ? activeDaysLeftLabel : user?.isProExpired ? 'Renew' : '₹199'}
                 </span>
               </NavLink>
               <button
@@ -296,14 +311,21 @@ export function AppLayout() {
               </span>
             </button>
 
-            {user?.isPro && (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-md shrink-0">
+            {user?.isPro ? (
+              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-md shrink-0 tabular-nums">
                 <span className="material-symbols-outlined text-body-md" aria-hidden="true">
                   workspace_premium
                 </span>
-                <span>Pro</span>
+                <span>Pro · {activeDaysLeftLabel}</span>
               </span>
-            )}
+            ) : user?.isProExpired ? (
+              <Link
+                to="/upgrade"
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-label text-label-md shrink-0 hover:opacity-90"
+              >
+                <span>Pro Expired · Renew</span>
+              </Link>
+            ) : null}
 
             <Link
               to="/settings"

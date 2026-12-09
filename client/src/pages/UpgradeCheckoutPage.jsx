@@ -35,10 +35,11 @@ export function UpgradeCheckoutPage() {
   const [error, setError] = useState('');
 
   const isPro = Boolean(user?.isPro);
+  const isProExpired = Boolean(user?.isProExpired);
   const orderReference = `RF-PRO-${String(user?.id || '2026').slice(-6).toUpperCase()}`;
 
   const handlePayNow = async () => {
-    if (isPro || processing) return;
+    if (processing) return;
 
     setError('');
     setProcessing(true);
@@ -340,15 +341,15 @@ export function UpgradeCheckoutPage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            {isPro ? (
-              <Button disabled fullWidth size="lg">
-                Active Pro Plan
-              </Button>
-            ) : (
-              <Button fullWidth size="lg" loading={processing} onClick={handlePayNow}>
-                {processing ? 'Processing...' : '🔒 Pay ₹199.00 Now'}
-              </Button>
-            )}
+            <Button fullWidth size="lg" loading={processing} onClick={handlePayNow}>
+              {processing
+                ? 'Processing...'
+                : isPro
+                  ? '🔒 Extend Pro (+30 Days) · ₹199.00'
+                  : isProExpired
+                    ? '🔒 Renew Pro Plan · ₹199.00'
+                    : '🔒 Pay ₹199.00 Now'}
+            </Button>
             <p className="font-body text-body-sm text-center text-on-surface-variant">
               Secured by Razorpay Standard Checkout (Test Mode)
             </p>

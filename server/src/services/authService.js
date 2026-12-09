@@ -3,7 +3,7 @@ import { HTTP_STATUS } from '../constants/httpStatus.js';
 import User from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 import { signAccessToken } from '../utils/jwt.js';
-import { toUserDto } from './userService.js';
+import { computeProSubscriptionState, toUserDto } from './userService.js';
 
 const BCRYPT_SALT_ROUNDS = 12;
 const DUMMY_BCRYPT_HASH = '$2a$12$C6UzMDM.H6dfI/f/IKcEeO6q8Q9z9q9z9q9z9q9z9q9z9q9z9q9zO';
@@ -46,6 +46,12 @@ export async function loginUser({ email, password }) {
     throw new AppError('Invalid email or password', HTTP_STATUS.UNAUTHORIZED);
   }
 
+  const sub = computeProSubscriptionState(user);
+  if (sub.shouldPersistExpiration) {
+    await User.findOneAndUpdate({ _id: user._id }, { $set: { isPro: false } });
+    user.isPro = false;
+  }
+
   const token = signAccessToken(user._id);
 
   return {
@@ -56,6 +62,7 @@ export async function loginUser({ email, password }) {
 
 /**
  * Loads the authenticated user's safe profile DTO.
+ * Automatically persists Pro expiration if proExpiresAt has passed.
  * @param {string} userId
  */
 export async function getCurrentUser(userId) {
@@ -63,6 +70,12 @@ export async function getCurrentUser(userId) {
 
   if (!user) {
     throw new AppError('Authentication required', HTTP_STATUS.UNAUTHORIZED);
+  }
+
+  const sub = computeProSubscriptionState(user);
+  if (sub.shouldPersistExpiration) {
+    await User.findOneAndUpdate({ _id: user._id }, { $set: { isPro: false } });
+    user.isPro = false;
   }
 
   return toUserDto(user);

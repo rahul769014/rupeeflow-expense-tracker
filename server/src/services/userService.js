@@ -4,18 +4,88 @@ import User from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 
 const BCRYPT_SALT_ROUNDS = 12;
+export const PRO_DURATION_DAYS = 30;
+export const PRO_DURATION_MS = PRO_DURATION_DAYS * 24 * 60 * 60 * 1000;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Computes effective Pro subscription state, expiry date, and days remaining.
+ * Includes backwards-compatible 30-day fallback for legacy Pro users with null proExpiresAt.
+ * @param {any} user
+ * @param {Date} [now]
+ */
+export function computeProSubscriptionState(user, now = new Date()) {
+  const rawIsPro = Boolean(user?.isPro);
+  const proUpgradedAt = user?.proUpgradedAt ? new Date(user.proUpgradedAt) : null;
+  let proExpiresAt = user?.proExpiresAt ? new Date(user.proExpiresAt) : null;
+
+  if (rawIsPro && !proExpiresAt && proUpgradedAt) {
+    proExpiresAt = new Date(proUpgradedAt.getTime() + PRO_DURATION_MS);
+  }
+
+  const nowMs = now.getTime();
+  const expiresMs = proExpiresAt ? proExpiresAt.getTime() : null;
+
+  if (rawIsPro && expiresMs !== null && expiresMs <= nowMs) {
+    return {
+      isPro: false,
+      isProExpired: true,
+      daysRemaining: 0,
+      proUpgradedAt,
+      proExpiresAt,
+      shouldPersistExpiration: true,
+    };
+  }
+
+  if (rawIsPro && expiresMs !== null) {
+    const daysRemaining = Math.max(0, Math.ceil((expiresMs - nowMs) / MS_PER_DAY));
+    return {
+      isPro: true,
+      isProExpired: false,
+      daysRemaining,
+      proUpgradedAt,
+      proExpiresAt,
+      shouldPersistExpiration: false,
+    };
+  }
+
+  if (rawIsPro) {
+    return {
+      isPro: true,
+      isProExpired: false,
+      daysRemaining: PRO_DURATION_DAYS,
+      proUpgradedAt,
+      proExpiresAt: null,
+      shouldPersistExpiration: false,
+    };
+  }
+
+  return {
+    isPro: false,
+    isProExpired: Boolean(proExpiresAt !== null),
+    daysRemaining: 0,
+    proUpgradedAt,
+    proExpiresAt,
+    shouldPersistExpiration: false,
+  };
+}
 
 /**
  * Projects a Mongoose User document into a safe public DTO without passwordHash.
  * @param {import('mongoose').Document & { _id: any, name: string, email: string, createdAt: Date }} user
  */
 export function toUserDto(user) {
+  const sub = computeProSubscriptionState(user);
+
   return {
     id: String(user._id),
     name: user.name,
     email: user.email,
-    isPro: Boolean(user.isPro),
-    proUpgradedAt: user.proUpgradedAt || null,
+    isPro: sub.isPro,
+    isProExpired: sub.isProExpired,
+    daysRemaining: sub.daysRemaining,
+    proUpgradedAt: sub.proUpgradedAt,
+    proExpiresAt: sub.proExpiresAt,
     createdAt: user.createdAt,
   };
 }

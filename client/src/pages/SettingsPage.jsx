@@ -22,6 +22,7 @@ import {
 } from '../utils/authValidation.js';
 import { downloadTransactionsCsv } from '../utils/exportCsv.js';
 import { formatDisplayDate } from '../utils/formatDate.js';
+import { useSubscriptionTimer } from '../utils/subscriptionTimer.js';
 
 const DEMO_EMAIL = 'demo@rupeeflow.app';
 
@@ -61,6 +62,11 @@ export function SettingsPage() {
 
   const isDemoUser = user?.email === DEMO_EMAIL;
   const isPro = Boolean(user?.isPro);
+  const isProExpired = Boolean(user?.isProExpired);
+  const timer = useSubscriptionTimer(user?.proExpiresAt, isPro);
+  const effectiveDaysRemaining = timer.hasExpiry
+    ? timer.daysRemaining
+    : user?.daysRemaining ?? 30;
 
   useEffect(() => {
     setName(user?.name || '');
@@ -226,16 +232,24 @@ export function SettingsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={[
-                'inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-md',
+                'inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-md tabular-nums',
                 isPro
                   ? 'bg-primary-container text-on-primary-container'
-                  : 'bg-surface-subtle text-on-surface-variant border border-outline-variant',
+                  : isProExpired
+                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                    : 'bg-surface-subtle text-on-surface-variant border border-outline-variant',
               ].join(' ')}
             >
               <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                {isPro ? 'workspace_premium' : 'person'}
+                {isPro ? 'workspace_premium' : isProExpired ? 'schedule' : 'person'}
               </span>
-              <span>{isPro ? 'Pro Member' : 'Free Plan'}</span>
+              <span>
+                {isPro
+                  ? `Pro Member · ${effectiveDaysRemaining}d left`
+                  : isProExpired
+                    ? 'Pro Expired'
+                    : 'Free Plan'}
+              </span>
             </span>
             {user?.createdAt && (
               <span className="font-body text-body-sm text-on-surface-variant">
@@ -394,27 +408,45 @@ export function SettingsPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-headline text-title-lg text-on-surface">
-                    {isPro ? 'RupeeFlow Pro — Active' : 'Free Plan'}
+                    {isPro
+                      ? 'RupeeFlow Pro — Active'
+                      : isProExpired
+                        ? 'RupeeFlow Pro — Expired'
+                        : 'Free Plan'}
                   </h3>
-                  {isPro && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-income-container text-on-income-container font-label text-label-md">
-                      Verified
+                  {isPro ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-income-container text-on-income-container font-label text-label-md tabular-nums">
+                      {effectiveDaysRemaining}d left
                     </span>
-                  )}
+                  ) : isProExpired ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-label text-label-md">
+                      Expired
+                    </span>
+                  ) : null}
                 </div>
                 <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
                   {isPro
-                    ? user?.proUpgradedAt
-                      ? `Upgraded on ${formatDisplayDate(user.proUpgradedAt)}. Thank you for supporting RupeeFlow.`
-                      : 'Your RupeeFlow Pro plan is active.'
-                    : 'Upgrade once for ₹199 via Razorpay Test Mode to unlock Pro Member status.'}
+                    ? user?.proExpiresAt
+                      ? `Renews on ${formatDisplayDate(user.proExpiresAt)} (${timer.countdownText}).`
+                      : `Active 30-day RupeeFlow Pro plan (${effectiveDaysRemaining} days remaining).`
+                    : isProExpired
+                      ? 'Your 30-day Pro subscription has expired. Renew now to restore Pro features.'
+                      : 'Upgrade once for ₹199 via Razorpay Test Mode to unlock Pro Member status.'}
                 </p>
               </div>
             </div>
 
-            {!isPro && (
+            {isProExpired ? (
+              <Button onClick={() => navigate('/upgrade')} className="shrink-0">
+                Renew Now
+              </Button>
+            ) : !isPro ? (
               <Button onClick={() => navigate('/upgrade')} className="shrink-0">
                 Upgrade to Pro (₹199)
+              </Button>
+            ) : (
+              <Button variant="secondary" onClick={() => navigate('/upgrade')} className="shrink-0">
+                Manage Plan
               </Button>
             )}
           </div>

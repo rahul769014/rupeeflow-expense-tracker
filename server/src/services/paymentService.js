@@ -5,7 +5,11 @@ import { HTTP_STATUS } from '../constants/httpStatus.js';
 import Payment from '../models/Payment.js';
 import User from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
-import { toUserDto } from './userService.js';
+import {
+  PRO_DURATION_MS,
+  computeProSubscriptionState,
+  toUserDto,
+} from './userService.js';
 
 export const PRO_PLAN_AMOUNT_PAISE = 19900; // ₹199.00
 export const PRO_PLAN_CURRENCY = 'INR';
@@ -60,12 +64,14 @@ export function computeRazorpaySignature(orderId, paymentId, secret) {
 export async function createProOrder(userId) {
   const { razorpayKeyId, razorpayKeySecret } = getRazorpayCredentials();
 
-  const user = await User.findOne({ _id: userId }).select('_id isPro');
+  const user = await User.findOne({ _id: userId }).select('_id isPro proUpgradedAt proExpiresAt');
   if (!user) {
     throw new AppError('Authentication required', HTTP_STATUS.UNAUTHORIZED);
   }
-  if (user.isPro) {
-    throw new AppError('Your account is already upgraded to RupeeFlow Pro', HTTP_STATUS.CONFLICT);
+
+  const sub = computeProSubscriptionState(user);
+  if (sub.shouldPersistExpiration) {
+    await User.findOneAndUpdate({ _id: user._id }, { $set: { isPro: false } });
   }
 
   const receipt = `rf_pro_${String(userId).slice(-6)}_${Date.now().toString(36)}`;
@@ -146,12 +152,26 @@ export async function verifyProPayment(
     }
   );
 
+  const existingUser = await User.findOne({ _id: userId }).select(
+    '_id isPro proUpgradedAt proExpiresAt'
+  );
+  if (!existingUser) {
+    throw new AppError('User not found', HTTP_STATUS.NOT_FOUND);
+  }
+
+  const now = new Date();
+  const sub = computeProSubscriptionState(existingUser, now);
+  const baseDate =
+    sub.isPro && sub.proExpiresAt && sub.proExpiresAt > now ? sub.proExpiresAt : now;
+  const nextProExpiresAt = new Date(baseDate.getTime() + PRO_DURATION_MS);
+
   const updatedUser = await User.findOneAndUpdate(
     { _id: userId },
     {
       $set: {
         isPro: true,
-        proUpgradedAt: new Date(),
+        proUpgradedAt: now,
+        proExpiresAt: nextProExpiresAt,
       },
     },
     { new: true, runValidators: true }
@@ -169,13 +189,27 @@ export async function verifyProPayment(
 }
 
 /**
- * Lists all payment attempts for the authenticated user in reverse chronological order.
+ * Lists all payment attempts for the authenticated user in reverse chronological order,
+ * along with subscription billing summary fields.
  * @param {string} userId
  */
 export async function listUserPayments(userId) {
-  const records = await Payment.find({ userId }).sort({ createdAt: -1 }).lean();
+  const [records, user] = await Promise.all([
+    Payment.find({ userId }).sort({ createdAt: -1 }).lean(),
+    User.findOne({ _id: userId }),
+  ]);
 
-  return records.map((payment) => ({
+  let userDto = null;
+  if (user) {
+    const sub = computeProSubscriptionState(user);
+    if (sub.shouldPersistExpiration) {
+      await User.findOneAndUpdate({ _id: user._id }, { $set: { isPro: false } });
+      user.isPro = false;
+    }
+    userDto = toUserDto(user);
+  }
+
+  const payments = records.map((payment) => ({
     id: String(payment._id),
     razorpayOrderId: payment.razorpayOrderId,
     razorpayPaymentId: payment.razorpayPaymentId || null,
@@ -186,4 +220,10 @@ export async function listUserPayments(userId) {
     description: 'RupeeFlow Pro Upgrade',
     createdAt: payment.createdAt,
   }));
+
+  return {
+    payments,
+    nextBillingDate: userDto?.isPro ? userDto.proExpiresAt : null,
+    daysRemaining: userDto?.daysRemaining ?? 0,
+  };
 }

@@ -1,0 +1,196 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { routeConfig } from '../router/router.jsx';
+import { clearCachedCsrfToken } from '../services/apiClient.js';
+import { createAppStore } from '../store/store.js';
+
+function createJsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function renderApp({ initialEntries = ['/'], authOverrides = {} } = {}) {
+  const store = createAppStore({
+    auth: {
+      user: null,
+      isAuthenticated: false,
+      authStatus: 'unauthenticated',
+      loading: false,
+      profileLoading: false,
+      passwordLoading: false,
+      error: null,
+      fieldErrors: [],
+      sessionExpiredMessage: null,
+      ...authOverrides,
+    },
+  });
+
+  const router = createMemoryRouter(routeConfig, { initialEntries });
+
+  return {
+    store,
+    router,
+    ...render(
+      <Provider store={store}>
+        <RouterProvider router={router} />
+      </Provider>
+    ),
+  };
+}
+
+describe('Routing, Auth Forms, AppLayout & Settings', () => {
+  beforeEach(() => {
+    clearCachedCsrfToken();
+    document.cookie = 'csrfToken=; Max-Age=0; path=/';
+    vi.restoreAllMocks();
+  });
+
+  it('redirects unauthenticated users from /dashboard to /login', async () => {
+    renderApp({
+      initialEntries: ['/dashboard'],
+      authOverrides: { authStatus: 'unauthenticated', isAuthenticated: false },
+    });
+
+    expect(await screen.findByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
+  });
+
+  it('redirects authenticated users from /login to /dashboard', async () => {
+    renderApp({
+      initialEntries: ['/login'],
+      authOverrides: {
+        authStatus: 'authenticated',
+        isAuthenticated: true,
+        user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com' },
+      },
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
+  });
+
+  it('shows neutral loader instead of redirecting while authStatus is checking', () => {
+    renderApp({
+      initialEntries: ['/dashboard'],
+      authOverrides: { authStatus: 'checking', isAuthenticated: false },
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/loading rupeeflow/i);
+    expect(screen.queryByRole('heading', { name: /welcome back/i })).not.toBeInTheDocument();
+  });
+
+  it('validates RegisterPage inputs including >72 UTF-8 bytes password and password mismatch', async () => {
+    renderApp({ initialEntries: ['/register'] });
+
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+    expect(await screen.findByText('Full name is required')).toBeInTheDocument();
+    expect(screen.getByText('Email is required')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Full Name'), { target: { value: 'Arjun Mehta' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'arjun@example.com' } });
+    // 25 4-byte emoji chars + 'A1' = 102 UTF-8 bytes (> 72)
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: `${'😀'.repeat(20)}A1` },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'Different1' } });
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(await screen.findByText('Password must not exceed 72 UTF-8 bytes')).toBeInTheDocument();
+    expect(screen.getByText('Passwords do not match')).toBeInTheDocument();
+  });
+
+  it('validates LoginPage inputs inline before submitting', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    renderApp({ initialEntries: ['/login'] });
+
+    fireEvent.click(screen.getByRole('button', { name: /log in/i }));
+    expect(await screen.findByText('Email is required')).toBeInTheDocument();
+    expect(screen.getByText('Password is required')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'invalid-email' } });
+    fireEvent.click(screen.getByRole('button', { name: /log in/i }));
+    expect(await screen.findByText('Please enter a valid email address')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('submits valid LoginPage credentials and navigates to /dashboard', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-a' } }))
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          success: true,
+          data: { user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com' } },
+        })
+      )
+      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-b' } }));
+
+    const { store } = renderApp({ initialEntries: ['/login'] });
+
+    const passwordInput = screen.getByLabelText('Password');
+    expect(passwordInput).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(passwordInput).toHaveAttribute('type', 'text');
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'arjun@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'Password1' } });
+    fireEvent.click(screen.getByRole('button', { name: /log in/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
+    expect(store.getState().auth.isAuthenticated).toBe(true);
+  });
+
+  it('renders approved MVP navigation in AppLayout without Budgets or Upgrade to Pro', () => {
+    renderApp({
+      initialEntries: ['/dashboard'],
+      authOverrides: {
+        authStatus: 'authenticated',
+        isAuthenticated: true,
+        user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com' },
+      },
+    });
+
+    expect(screen.getAllByRole('link', { name: /dashboard/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /transactions/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /settings/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/budgets/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/upgrade to pro/i)).not.toBeInTheDocument();
+  });
+
+  it('allows updating profile name on SettingsPage and validates password change', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-s' } }))
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          success: true,
+          data: { user: { id: 'u1', name: 'Arjun M', email: 'arjun@example.com' } },
+        })
+      );
+
+    renderApp({
+      initialEntries: ['/settings'],
+      authOverrides: {
+        authStatus: 'authenticated',
+        isAuthenticated: true,
+        user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com' },
+      },
+    });
+
+    const nameInput = await screen.findByLabelText('Full Name');
+    fireEvent.change(nameInput, { target: { value: 'Arjun M' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Profile updated successfully.')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /update password/i }));
+    expect(await screen.findByText('Current password is required')).toBeInTheDocument();
+  });
+
+  it('renders NotFoundPage for unknown routes', () => {
+    renderApp({ initialEntries: ['/non-existent-route'] });
+    expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument();
+  });
+});

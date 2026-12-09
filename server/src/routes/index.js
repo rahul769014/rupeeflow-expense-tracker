@@ -1,0 +1,39 @@
+import { Router } from 'express';
+import { isDatabaseConnected } from '../config/db.js';
+import { HTTP_STATUS } from '../constants/httpStatus.js';
+import authRoutes from './authRoutes.js';
+import categoryRoutes from './categoryRoutes.js';
+import dashboardRoutes from './dashboardRoutes.js';
+import transactionRoutes from './transactionRoutes.js';
+import userRoutes from './userRoutes.js';
+
+const router = Router();
+
+/**
+ * Health check endpoint reporting server and MongoDB connectivity status.
+ */
+router.get('/health', (_req, res) => {
+  if (!isDatabaseConnected()) {
+    return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({
+      success: false,
+      message: 'Service temporarily unavailable',
+    });
+  }
+
+  return res.status(HTTP_STATUS.OK).json({
+    success: true,
+    data: {
+      status: 'ok',
+      database: 'connected',
+      timestamp: new Date().toISOString(),
+    },
+  });
+});
+
+router.use('/auth', authRoutes);
+router.use('/users', userRoutes);
+router.use('/categories', categoryRoutes);
+router.use('/transactions', transactionRoutes);
+router.use('/dashboard', dashboardRoutes);
+
+export default router;

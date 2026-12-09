@@ -1,23 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/common/Button.jsx';
 import { Card } from '../components/common/Card.jsx';
 import { InputField } from '../components/common/InputField.jsx';
+import { Modal } from '../components/common/Modal.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
+import { PaymentHistoryCard } from '../components/payments/PaymentHistoryCard.jsx';
+import { fetchPaymentHistory } from '../services/paymentService.js';
+import { fetchTransactionsApi } from '../services/transactionService.js';
 import {
   changePassword,
   clearAuthError,
   updateProfile,
 } from '../store/slices/authSlice.js';
+import { clearAllTransactions } from '../store/slices/transactionSlice.js';
 import { showToast } from '../store/slices/uiSlice.js';
 import {
   validateChangePasswordForm,
   validateProfileName,
 } from '../utils/authValidation.js';
+import { downloadTransactionsCsv } from '../utils/exportCsv.js';
+import { formatDisplayDate } from '../utils/formatDate.js';
+
+const DEMO_EMAIL = 'demo@rupeeflow.app';
+
+const SETTINGS_SECTIONS = [
+  { id: 'settings-profile', label: 'Profile & Security', icon: 'person' },
+  { id: 'settings-billing', label: 'Billing & History', icon: 'receipt_long' },
+  { id: 'settings-data', label: 'Data & Export', icon: 'download' },
+  { id: 'settings-danger', label: 'Danger Zone', icon: 'warning' },
+];
 
 export function SettingsPage() {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { user, profileLoading, passwordLoading } = useSelector((state) => state.auth);
+  const mutating = useSelector((state) => state.transactions.mutating);
 
   const [name, setName] = useState(user?.name || '');
   const [nameError, setNameError] = useState('');
@@ -29,6 +48,20 @@ export function SettingsPage() {
   const [passwordErrors, setPasswordErrors] = useState({});
   const [passwordStatus, setPasswordStatus] = useState(null);
 
+  const [payments, setPayments] = useState([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(true);
+  const [paymentsError, setPaymentsError] = useState('');
+
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [resetInput, setResetInput] = useState('');
+  const [resetError, setResetError] = useState('');
+
+  const isDemoUser = user?.email === DEMO_EMAIL;
+  const isPro = Boolean(user?.isPro);
+
   useEffect(() => {
     setName(user?.name || '');
   }, [user?.name]);
@@ -38,6 +71,23 @@ export function SettingsPage() {
       dispatch(clearAuthError());
     };
   }, [dispatch]);
+
+  const loadPayments = useCallback(async () => {
+    setPaymentsLoading(true);
+    setPaymentsError('');
+    try {
+      const items = await fetchPaymentHistory();
+      setPayments(items);
+    } catch (err) {
+      setPaymentsError(err?.message || 'Unable to load payment history.');
+    } finally {
+      setPaymentsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPayments();
+  }, [loadPayments]);
 
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
@@ -91,126 +141,407 @@ export function SettingsPage() {
     }
   };
 
+  const handleExportCsv = async () => {
+    setExportError('');
+    setExportingCsv(true);
+
+    try {
+      const allTransactions = [];
+      let page = 1;
+      let hasNextPage = true;
+
+      while (hasNextPage) {
+        const res = await fetchTransactionsApi({ page, limit: 50, sortBy: 'date', sortOrder: 'desc' });
+        const batch = res?.transactions || [];
+        allTransactions.push(...batch);
+        hasNextPage = Boolean(res?.pagination?.hasNextPage);
+        page += 1;
+      }
+
+      if (allTransactions.length === 0) {
+        dispatch(showToast({ type: 'info', message: 'No transactions available to export yet.' }));
+        setExportingCsv(false);
+        return;
+      }
+
+      downloadTransactionsCsv(allTransactions);
+      dispatch(
+        showToast({
+          type: 'success',
+          message: `Exported ${allTransactions.length} transactions to CSV.`,
+        })
+      );
+    } catch (err) {
+      setExportError(err?.message || 'Failed to export transactions.');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  const handleCloseResetModal = useCallback(() => {
+    if (mutating) return;
+    setIsResetModalOpen(false);
+    setResetInput('');
+    setResetError('');
+  }, [mutating]);
+
+  const handleConfirmClearAll = async (event) => {
+    event.preventDefault();
+    if (resetInput.trim() !== 'RESET') {
+      setResetError('Please type RESET to confirm.');
+      return;
+    }
+
+    setResetError('');
+    const result = await dispatch(clearAllTransactions());
+
+    if (clearAllTransactions.fulfilled.match(result)) {
+      dispatch(
+        showToast({
+          type: 'success',
+          message: 'All transactions have been permanently cleared.',
+        })
+      );
+      setIsResetModalOpen(false);
+      setResetInput('');
+    } else {
+      setResetError(result.payload?.message || 'Failed to clear transactions.');
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-6 max-w-3xl">
-      <div>
-        <h2 className="font-headline text-headline-lg text-on-surface">Profile &amp; Security</h2>
-        <p className="font-body text-body-md text-on-surface-variant mt-1">
-          Manage your account details and password.
-        </p>
+    <div className="flex flex-col gap-6 max-w-4xl">
+      {/* Page Overview + Section Navigation */}
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-headline text-headline-md sm:text-headline-lg text-on-surface">
+              Account Settings
+            </h2>
+            <p className="font-body text-body-md text-on-surface-variant mt-0.5">
+              Manage your profile, security, billing history, and ledger data.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={[
+                'inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-md',
+                isPro
+                  ? 'bg-primary-container text-on-primary-container'
+                  : 'bg-surface-subtle text-on-surface-variant border border-outline-variant',
+              ].join(' ')}
+            >
+              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                {isPro ? 'workspace_premium' : 'person'}
+              </span>
+              <span>{isPro ? 'Pro Member' : 'Free Plan'}</span>
+            </span>
+            {user?.createdAt && (
+              <span className="font-body text-body-sm text-on-surface-variant">
+                Member since {formatDisplayDate(user.createdAt)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <nav aria-label="Settings sections" className="flex flex-wrap gap-2">
+          {SETTINGS_SECTIONS.map((sec) => (
+            <a
+              key={sec.id}
+              href={`#${sec.id}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-card border border-outline-variant font-label text-label-md text-on-surface-variant hover:text-on-surface hover:border-primary/40 transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                {sec.icon}
+              </span>
+              <span>{sec.label}</span>
+            </a>
+          ))}
+        </nav>
       </div>
 
-      {/* Profile Details */}
-      <Card>
-        <div className="flex flex-col gap-5">
-          <div>
-            <h3 className="font-headline text-title-lg text-on-surface">Profile Information</h3>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              Update your display name. Your registered email remains fixed.
-            </p>
+      {/* 1. Profile & Security */}
+      <section id="settings-profile" aria-label="Profile and Security" className="flex flex-col gap-4">
+        <Card>
+          <div className="flex flex-col gap-5">
+            <div>
+              <h3 className="font-headline text-title-lg text-on-surface">Profile Information</h3>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Update your display name. Your registered email remains fixed.
+              </p>
+            </div>
+
+            <StatusBanner variant={profileStatus?.variant} message={profileStatus?.message} />
+
+            <form className="flex flex-col gap-4" onSubmit={handleProfileSubmit} noValidate>
+              <InputField
+                label="Full Name"
+                name="profileName"
+                type="text"
+                value={name}
+                error={nameError}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (nameError) setNameError('');
+                }}
+              />
+
+              <InputField
+                label="Email Address"
+                name="profileEmail"
+                type="email"
+                value={user?.email || ''}
+                disabled
+              />
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                <span className="font-body text-body-sm text-on-surface-variant">
+                  Default Currency: <strong className="text-on-surface">INR (₹)</strong>
+                </span>
+                <Button type="submit" loading={profileLoading}>
+                  {profileLoading ? 'Saving...' : 'Save Changes'}
+                </Button>
+              </div>
+            </form>
           </div>
+        </Card>
 
-          <StatusBanner variant={profileStatus?.variant} message={profileStatus?.message} />
+        <Card>
+          <div className="flex flex-col gap-5">
+            <div>
+              <h3 className="font-headline text-title-lg text-on-surface">Change Password</h3>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Use at least 8 characters including letters and numbers (max 72 UTF-8 bytes).
+              </p>
+            </div>
 
-          <form className="flex flex-col gap-4" onSubmit={handleProfileSubmit} noValidate>
-            <InputField
-              label="Full Name"
-              name="profileName"
-              type="text"
-              value={name}
-              error={nameError}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (nameError) setNameError('');
-              }}
-            />
+            <StatusBanner variant={passwordStatus?.variant} message={passwordStatus?.message} />
 
-            <InputField
-              label="Email Address"
-              name="profileEmail"
-              type="email"
-              value={user?.email || ''}
-              disabled
-            />
+            <form className="flex flex-col gap-4" onSubmit={handlePasswordSubmit} noValidate>
+              <InputField
+                label="Current Password"
+                name="currentPassword"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                error={passwordErrors.currentPassword}
+                onChange={(e) => {
+                  setCurrentPassword(e.target.value);
+                  if (passwordErrors.currentPassword) {
+                    setPasswordErrors((prev) => ({ ...prev, currentPassword: '' }));
+                  }
+                }}
+              />
 
-            <div className="flex items-center justify-between pt-2">
-              <span className="font-body text-body-sm text-on-surface-variant">
-                Default Currency: <strong className="text-on-surface">INR (₹)</strong>
+              <InputField
+                label="New Password"
+                name="newPassword"
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                error={passwordErrors.newPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  if (passwordErrors.newPassword) {
+                    setPasswordErrors((prev) => ({ ...prev, newPassword: '' }));
+                  }
+                }}
+              />
+
+              <InputField
+                label="Confirm New Password"
+                name="confirmNewPassword"
+                type="password"
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                error={passwordErrors.confirmNewPassword}
+                onChange={(e) => {
+                  setConfirmNewPassword(e.target.value);
+                  if (passwordErrors.confirmNewPassword) {
+                    setPasswordErrors((prev) => ({ ...prev, confirmNewPassword: '' }));
+                  }
+                }}
+              />
+
+              <div className="flex justify-end pt-2">
+                <Button type="submit" loading={passwordLoading}>
+                  {passwordLoading ? 'Updating...' : 'Update Password'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Card>
+      </section>
+
+      {/* 2. Billing & Payment History */}
+      <section id="settings-billing" aria-label="Billing and Payment History" className="flex flex-col gap-4">
+        <Card>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span
+                className={[
+                  'w-10 h-10 rounded-full flex items-center justify-center shrink-0',
+                  isPro
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'bg-surface-subtle text-on-surface-variant',
+                ].join(' ')}
+              >
+                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                  workspace_premium
+                </span>
               </span>
-              <Button type="submit" loading={profileLoading}>
-                {profileLoading ? 'Saving...' : 'Save Changes'}
-              </Button>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-headline text-title-lg text-on-surface">
+                    {isPro ? 'RupeeFlow Pro — Active' : 'Free Plan'}
+                  </h3>
+                  {isPro && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-income-container text-on-income-container font-label text-label-md">
+                      Verified
+                    </span>
+                  )}
+                </div>
+                <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
+                  {isPro
+                    ? user?.proUpgradedAt
+                      ? `Upgraded on ${formatDisplayDate(user.proUpgradedAt)}. Thank you for supporting RupeeFlow.`
+                      : 'Your RupeeFlow Pro plan is active.'
+                    : 'Upgrade once for ₹199 via Razorpay Test Mode to unlock Pro Member status.'}
+                </p>
+              </div>
             </div>
-          </form>
-        </div>
-      </Card>
 
-      {/* Change Password */}
-      <Card>
-        <div className="flex flex-col gap-5">
-          <div>
-            <h3 className="font-headline text-title-lg text-on-surface">Change Password</h3>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              Use at least 8 characters including letters and numbers (max 72 UTF-8 bytes).
-            </p>
+            {!isPro && (
+              <Button onClick={() => navigate('/upgrade')} className="shrink-0">
+                Upgrade to Pro (₹199)
+              </Button>
+            )}
           </div>
+        </Card>
 
-          <StatusBanner variant={passwordStatus?.variant} message={passwordStatus?.message} />
+        <PaymentHistoryCard
+          payments={payments}
+          loading={paymentsLoading}
+          error={paymentsError}
+          onRetry={loadPayments}
+        />
+      </section>
 
-          <form className="flex flex-col gap-4" onSubmit={handlePasswordSubmit} noValidate>
-            <InputField
-              label="Current Password"
-              name="currentPassword"
-              type="password"
-              autoComplete="current-password"
-              value={currentPassword}
-              error={passwordErrors.currentPassword}
-              onChange={(e) => {
-                setCurrentPassword(e.target.value);
-                if (passwordErrors.currentPassword) {
-                  setPasswordErrors((prev) => ({ ...prev, currentPassword: '' }));
-                }
-              }}
-            />
+      {/* 3. Data & Export Preferences */}
+      <section id="settings-data" aria-label="Data and Export Preferences">
+        <Card>
+          <div className="flex flex-col gap-4">
+            <div>
+              <h3 className="font-headline text-title-lg text-on-surface">
+                Data &amp; Export Preferences
+              </h3>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Download a complete backup of your recorded transactions or review formatting settings.
+              </p>
+            </div>
 
-            <InputField
-              label="New Password"
-              name="newPassword"
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              error={passwordErrors.newPassword}
-              onChange={(e) => {
-                setNewPassword(e.target.value);
-                if (passwordErrors.newPassword) {
-                  setPasswordErrors((prev) => ({ ...prev, newPassword: '' }));
-                }
-              }}
-            />
+            <StatusBanner variant="error" message={exportError} />
 
-            <InputField
-              label="Confirm New Password"
-              name="confirmNewPassword"
-              type="password"
-              autoComplete="new-password"
-              value={confirmNewPassword}
-              error={passwordErrors.confirmNewPassword}
-              onChange={(e) => {
-                setConfirmNewPassword(e.target.value);
-                if (passwordErrors.confirmNewPassword) {
-                  setPasswordErrors((prev) => ({ ...prev, confirmNewPassword: '' }));
-                }
-              }}
-            />
+            <div className="rounded border border-outline-variant bg-surface p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="font-label text-label-lg text-on-surface">Currency &amp; Numbering</p>
+                <p className="font-body text-body-sm text-on-surface-variant">
+                  INR (₹) — Indian Numbering System (1,00,000)
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-surface-card border border-outline-variant font-label text-label-md text-on-surface self-start sm:self-auto">
+                en-IN
+              </span>
+            </div>
 
-            <div className="flex justify-end pt-2">
-              <Button type="submit" loading={passwordLoading}>
-                {passwordLoading ? 'Updating...' : 'Update Password'}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Exports date, type, title, category, INR amount, payment method, and notes.
+              </p>
+              <Button
+                variant="secondary"
+                loading={exportingCsv}
+                onClick={handleExportCsv}
+                className="shrink-0"
+              >
+                {exportingCsv ? 'Exporting...' : 'Export Transactions (CSV)'}
               </Button>
             </div>
-          </form>
-        </div>
-      </Card>
+          </div>
+        </Card>
+      </section>
+
+      {/* 4. Danger Zone */}
+      <section id="settings-danger" aria-label="Danger Zone">
+        <Card className="border-expense/30">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-headline text-title-lg text-on-expense-container">Danger Zone</h3>
+              <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
+                {isDemoUser
+                  ? 'Clear All Transactions is disabled for the shared demo account. Log out to reset demo data.'
+                  : 'Permanently delete all your income and expense entries. This action cannot be undone.'}
+              </p>
+            </div>
+
+            <Button
+              variant="danger"
+              disabled={isDemoUser}
+              onClick={() => setIsResetModalOpen(true)}
+              className="shrink-0"
+            >
+              Clear All Transactions
+            </Button>
+          </div>
+        </Card>
+      </section>
+
+      {/* Clear All Confirmation Modal */}
+      <Modal
+        isOpen={isResetModalOpen}
+        onClose={handleCloseResetModal}
+        title="Clear All Transactions"
+        footer={
+          <>
+            <Button variant="secondary" onClick={handleCloseResetModal} disabled={mutating}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              type="submit"
+              form="clear-transactions-form"
+              loading={mutating}
+              disabled={resetInput.trim() !== 'RESET'}
+            >
+              {mutating ? 'Clearing...' : 'Confirm Clear All'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="clear-transactions-form"
+          onSubmit={handleConfirmClearAll}
+          className="p-6 flex flex-col gap-4"
+        >
+          <StatusBanner variant="error" message={resetError} />
+          <p className="font-body text-body-md text-on-surface">
+            This will permanently delete every transaction in your RupeeFlow ledger and reset your
+            dashboard totals to ₹0.
+          </p>
+          <InputField
+            label="Type RESET to confirm"
+            name="resetConfirmation"
+            type="text"
+            placeholder="RESET"
+            value={resetInput}
+            onChange={(e) => {
+              setResetInput(e.target.value);
+              if (resetError) setResetError('');
+            }}
+          />
+        </form>
+      </Modal>
     </div>
   );
 }

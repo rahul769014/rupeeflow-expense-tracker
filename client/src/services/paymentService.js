@@ -15,5 +15,10 @@ export async function verifyProPaymentApi(payload) {
   return res.data;
 }
 
+export async function fetchPaymentHistory() {
+  const res = await apiRequest('/payments/history');
+  return res.data.payments || [];
+}
+
 export const createRazorpayOrder = createProOrderApi;
 export const verifyRazorpayPayment = verifyProPaymentApi;

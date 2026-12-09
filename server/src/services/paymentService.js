@@ -167,3 +167,23 @@ export async function verifyProPayment(
     paymentId: razorpay_payment_id,
   };
 }
+
+/**
+ * Lists all payment attempts for the authenticated user in reverse chronological order.
+ * @param {string} userId
+ */
+export async function listUserPayments(userId) {
+  const records = await Payment.find({ userId }).sort({ createdAt: -1 }).lean();
+
+  return records.map((payment) => ({
+    id: String(payment._id),
+    razorpayOrderId: payment.razorpayOrderId,
+    razorpayPaymentId: payment.razorpayPaymentId || null,
+    amount: payment.amount,
+    amountRupees: Number((payment.amount / 100).toFixed(2)),
+    currency: payment.currency || 'INR',
+    status: payment.status,
+    description: 'RupeeFlow Pro Upgrade',
+    createdAt: payment.createdAt,
+  }));
+}

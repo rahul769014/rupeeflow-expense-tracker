@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import Category from '../models/Category.js';
 import Transaction from '../models/Transaction.js';
+import User from '../models/User.js';
+import { DEMO_USER_CREDENTIALS } from '../seeds/seedCategories.js';
 import { AppError } from '../utils/AppError.js';
 import { assertSafePaise, paiseToRupeeString } from '../utils/money.js';
 
@@ -279,4 +281,26 @@ export async function deleteTransaction(userId, transactionId) {
   }
 
   return { deletedId: String(deleted._id) };
+}
+
+/**
+ * Deletes all transactions belonging to the authenticated regular user.
+ * Blocks demo@rupeeflow.app from permanently wiping demo transactions.
+ * @param {string} userId
+ */
+export async function deleteAllTransactions(userId) {
+  const user = await User.findOne({ _id: userId }).select('email').lean();
+  if (!user) {
+    throw new AppError('Authentication required', HTTP_STATUS.UNAUTHORIZED);
+  }
+
+  if (user.email === DEMO_USER_CREDENTIALS.email) {
+    throw new AppError(
+      'Demo account transactions cannot be cleared permanently. Log out to reset demo data.',
+      HTTP_STATUS.FORBIDDEN
+    );
+  }
+
+  const result = await Transaction.deleteMany({ userId });
+  return { deletedCount: result.deletedCount || 0 };
 }

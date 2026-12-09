@@ -68,3 +68,13 @@ export async function deleteTransactionApi(id) {
   });
   return response.data.deletedId;
 }
+
+/**
+ * Permanently clears all transactions owned by the authenticated user.
+ */
+export async function clearAllTransactionsApi() {
+  const response = await apiRequest('/transactions', {
+    method: 'DELETE',
+  });
+  return response.data;
+}

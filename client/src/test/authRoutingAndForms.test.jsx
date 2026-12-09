@@ -197,21 +197,29 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
   });
 
   it('allows updating profile name on SettingsPage and validates password change', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-s' } }))
-      .mockResolvedValueOnce(
-        createJsonResponse({
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const target = String(url);
+      if (target.endsWith('/payments/history')) {
+        return createJsonResponse({ success: true, data: { payments: [] } });
+      }
+      if (target.endsWith('/auth/csrf-token')) {
+        return createJsonResponse({ success: true, data: { csrfToken: 'csrf-s' } });
+      }
+      if (target.endsWith('/users/profile') && init?.method === 'PATCH') {
+        return createJsonResponse({
           success: true,
-          data: { user: { id: 'u1', name: 'Arjun M', email: 'arjun@example.com' } },
-        })
-      );
+          data: { user: { id: 'u1', name: 'Arjun M', email: 'arjun@example.com', isPro: false } },
+        });
+      }
+      return createJsonResponse({ success: false, message: 'Unexpected call' }, 404);
+    });
 
     renderApp({
       initialEntries: ['/settings'],
       authOverrides: {
         authStatus: 'authenticated',
         isAuthenticated: true,
-        user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com' },
+        user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com', isPro: false },
       },
     });
 
@@ -225,6 +233,104 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /update password/i }));
     expect(await screen.findByText('Current password is required')).toBeInTheDocument();
+  });
+
+  it('renders Billing & Payment History, Data Export, and Danger Zone on SettingsPage', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const target = String(url);
+      if (target.endsWith('/payments/history')) {
+        return createJsonResponse({
+          success: true,
+          data: {
+            payments: [
+              {
+                id: 'p1',
+                razorpayOrderId: 'order_paid_1',
+                razorpayPaymentId: 'pay_paid_1',
+                amount: 19900,
+                currency: 'INR',
+                status: 'paid',
+                description: 'RupeeFlow Pro Upgrade',
+                createdAt: '2026-12-09T08:00:00.000Z',
+              },
+              {
+                id: 'p2',
+                razorpayOrderId: 'order_fail_2',
+                razorpayPaymentId: null,
+                amount: 19900,
+                currency: 'INR',
+                status: 'failed',
+                description: 'RupeeFlow Pro Upgrade',
+                createdAt: '2026-12-08T08:00:00.000Z',
+              },
+            ],
+          },
+        });
+      }
+      if (target.endsWith('/auth/csrf-token')) {
+        return createJsonResponse({ success: true, data: { csrfToken: 'csrf-reset' } });
+      }
+      if (target.endsWith('/transactions') && init?.method === 'DELETE') {
+        return createJsonResponse({ success: true, data: { deletedCount: 3 } });
+      }
+      if (target.includes('/dashboard/summary')) {
+        return createJsonResponse({
+          success: true,
+          data: {
+            overall: { totalIncomePaise: 0, totalExpensesPaise: 0, availableBalancePaise: 0 },
+            monthlySummary: { month: '2026-12', incomePaise: 0, expensesPaise: 0, netPaise: 0 },
+            monthlyCashFlow: [],
+            categoryExpenseBreakdown: [],
+            recentTransactions: [],
+          },
+        });
+      }
+      return createJsonResponse({ success: false, message: 'Unexpected call' }, 404);
+    });
+
+    renderApp({
+      initialEntries: ['/settings'],
+      authOverrides: {
+        authStatus: 'authenticated',
+        isAuthenticated: true,
+        user: {
+          id: 'u1',
+          name: 'Arjun Mehta',
+          email: 'arjun@example.com',
+          isPro: true,
+          proUpgradedAt: '2026-12-09T08:00:00.000Z',
+          createdAt: '2026-12-01T08:00:00.000Z',
+        },
+      },
+    });
+
+    expect(await screen.findByText('pay_paid_1')).toBeInTheDocument();
+    expect(screen.getByText('order_fail_2')).toBeInTheDocument();
+    expect(screen.getByText('Paid')).toBeInTheDocument();
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    expect(screen.getByText('Pro Member')).toBeInTheDocument();
+    expect(screen.getByText('RupeeFlow Pro — Active')).toBeInTheDocument();
+    expect(screen.getByText('INR (₹) — Indian Numbering System (1,00,000)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /export transactions \(csv\)/i })).toBeInTheDocument();
+
+    // Open Danger Zone modal and require RESET confirmation
+    fireEvent.click(screen.getByRole('button', { name: /clear all transactions/i }));
+    const confirmBtn = await screen.findByRole('button', { name: /confirm clear all/i });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Type RESET to confirm'), {
+      target: { value: 'RESET' },
+    });
+    expect(confirmBtn).not.toBeDisabled();
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => String(url).endsWith('/transactions') && init?.method === 'DELETE'
+        )
+      ).toBe(true);
+    });
   });
 
   it('renders NotFoundPage for unknown routes', () => {

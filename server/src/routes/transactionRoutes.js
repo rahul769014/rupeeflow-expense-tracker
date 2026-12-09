@@ -4,6 +4,7 @@ import {
   getTransactions,
   patchTransaction,
   postTransaction,
+  removeAllTransactions,
   removeTransaction,
 } from '../controllers/transactionController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
@@ -21,6 +22,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', validateRequest({ query: listTransactionsQuerySchema }), getTransactions);
+router.delete('/', verifyCsrf, removeAllTransactions);
 router.get('/:id', validateRequest({ params: transactionIdParamSchema }), getTransaction);
 router.post(
   '/',

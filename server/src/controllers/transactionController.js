@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import {
   createTransaction,
+  deleteAllTransactions,
   deleteTransaction,
   getTransactionById,
   listTransactions,
@@ -56,6 +57,16 @@ export const removeTransaction = asyncHandler(async (req, res) => {
   return res.status(HTTP_STATUS.OK).json({
     success: true,
     message: 'Transaction deleted successfully',
+    data,
+  });
+});
+
+export const removeAllTransactions = asyncHandler(async (req, res) => {
+  const data = await deleteAllTransactions(req.user.id);
+
+  return res.status(HTTP_STATUS.OK).json({
+    success: true,
+    message: 'All transactions cleared successfully',
     data,
   });
 });

@@ -560,9 +560,19 @@ Permanently deletes an existing transaction owned by `req.user.id` (`findOneAndD
   ```
 - **Errors:** `400` invalid ObjectId, `404` transaction not found or not owned.
 
+#### `DELETE /api/transactions`
+Permanently deletes all transactions owned by `req.user.id` (`Transaction.deleteMany({ userId })`). Blocked (`403`) for the shared demo account (`demo@rupeeflow.app`).
+- **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
+- **200 OK:** `{ success: true, message: "All transactions cleared successfully", data: { deletedCount } }`.
+
 ---
 
 ### 4.7 Payments (`/api/payments` — Post-Core-MVP Razorpay Test Mode)
+
+#### `GET /api/payments/history`
+Retrieves all Razorpay checkout records owned by `req.user.id` sorted reverse chronologically (`createdAt: -1`).
+- **Auth / CSRF:** **Required** / No
+- **200 OK:** Returns `{ success: true, data: { payments: [{ id, razorpayOrderId, razorpayPaymentId, amount, amountRupees, currency, status, description, createdAt }] } }`.
 
 #### `POST /api/payments/create-order`
 Creates a ₹199 (`19900` paise, `INR`) Razorpay Test Mode order and saves a `Payment` record scoped to `req.user.id`.

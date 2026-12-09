@@ -1,8 +1,13 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '../components/common/Button.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
-import { createRazorpayOrder, verifyRazorpayPayment } from '../services/paymentService.js';
+import { PaymentHistoryCard } from '../components/payments/PaymentHistoryCard.jsx';
+import {
+  createRazorpayOrder,
+  fetchPaymentHistory,
+  verifyRazorpayPayment,
+} from '../services/paymentService.js';
 import { setAuthenticatedUser } from '../store/slices/authSlice.js';
 import { showToast } from '../store/slices/uiSlice.js';
 import { loadRazorpayScript } from '../utils/razorpayLoader.js';
@@ -26,8 +31,22 @@ export function UpgradePage() {
 
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
+  const [payments, setPayments] = useState([]);
 
   const isPro = Boolean(user?.isPro);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const items = await fetchPaymentHistory();
+      setPayments(items);
+    } catch {
+      // Non-blocking on /upgrade; full retry UI lives in Settings -> Billing & Payment History
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   const handleRazorpayCheckout = async () => {
     if (isPro || processing) return;
@@ -85,6 +104,7 @@ export function UpgradePage() {
             }
             dispatch(showToast({ type: 'success', message: 'Welcome to RupeeFlow Pro!' }));
             setProcessing(false);
+            loadHistory();
           } catch (verifyErr) {
             setError(verifyErr?.message || 'Payment verification failed. Please try again.');
             setProcessing(false);
@@ -233,6 +253,16 @@ export function UpgradePage() {
           </div>
         </article>
       </section>
+
+      {payments.length > 0 && (
+        <section aria-label="Recent Payment History">
+          <PaymentHistoryCard
+            title="Recent Payment History"
+            subtitle="Recent upgrade attempts associated with your account."
+            payments={payments}
+          />
+        </section>
+      )}
     </div>
   );
 }

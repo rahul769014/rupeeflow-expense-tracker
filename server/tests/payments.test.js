@@ -62,6 +62,7 @@ describe('Razorpay payment validation & auth guards', () => {
   });
 
   it('rejects unauthenticated requests to payment endpoints with 401', async () => {
+    await request(app).get('/api/payments/history').expect(401);
     await request(app).post('/api/payments/create-order').send({}).expect(401);
     await request(app).post('/api/payments/verify').send({}).expect(401);
   });
@@ -207,5 +208,74 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
       .set('X-CSRF-Token', csrfA)
       .send({})
       .expect(409);
+  });
+
+  it('lists authenticated user payment history in reverse chronological order and isolates other users', async () => {
+    const { agent: agentA, user: userA } = await registerAgent(
+      'History User A',
+      'history.a@example.com'
+    );
+    const { agent: agentB, user: userB } = await registerAgent(
+      'History User B',
+      'history.b@example.com'
+    );
+
+    const olderDate = new Date('2026-12-01T10:00:00.000Z');
+    const newerDate = new Date('2026-12-09T10:00:00.000Z');
+
+    await Payment.collection.insertMany([
+      {
+        userId: new mongoose.Types.ObjectId(userA.id),
+        razorpayOrderId: 'order_a_old',
+        razorpayPaymentId: null,
+        amount: 19900,
+        currency: 'INR',
+        receipt: 'rcpt_a_1',
+        status: 'failed',
+        createdAt: olderDate,
+        updatedAt: olderDate,
+      },
+      {
+        userId: new mongoose.Types.ObjectId(userA.id),
+        razorpayOrderId: 'order_a_new',
+        razorpayPaymentId: 'pay_a_new',
+        amount: 19900,
+        currency: 'INR',
+        receipt: 'rcpt_a_2',
+        status: 'paid',
+        createdAt: newerDate,
+        updatedAt: newerDate,
+      },
+      {
+        userId: new mongoose.Types.ObjectId(userB.id),
+        razorpayOrderId: 'order_b_1',
+        razorpayPaymentId: 'pay_b_1',
+        amount: 19900,
+        currency: 'INR',
+        receipt: 'rcpt_b_1',
+        status: 'paid',
+        createdAt: newerDate,
+        updatedAt: newerDate,
+      },
+    ]);
+
+    const historyARes = await agentA.get('/api/payments/history').expect(200);
+    expect(historyARes.body.data.payments).toHaveLength(2);
+    expect(historyARes.body.data.payments[0]).toMatchObject({
+      razorpayOrderId: 'order_a_new',
+      razorpayPaymentId: 'pay_a_new',
+      amount: 19900,
+      currency: 'INR',
+      status: 'paid',
+    });
+    expect(historyARes.body.data.payments[1]).toMatchObject({
+      razorpayOrderId: 'order_a_old',
+      razorpayPaymentId: null,
+      status: 'failed',
+    });
+
+    const historyBRes = await agentB.get('/api/payments/history').expect(200);
+    expect(historyBRes.body.data.payments).toHaveLength(1);
+    expect(historyBRes.body.data.payments[0].razorpayOrderId).toBe('order_b_1');
   });
 });

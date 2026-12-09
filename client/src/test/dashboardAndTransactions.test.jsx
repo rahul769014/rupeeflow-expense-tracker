@@ -475,6 +475,7 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
   });
 
   it('navigates to /upgrade, renders Free vs Pro plans, verifies Razorpay payment, and displays Active Pro Plan', async () => {
+    let paid = false;
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       const target = String(url);
       if (target.includes('/categories')) {
@@ -482,6 +483,27 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
       }
       if (target.includes('/dashboard/summary')) {
         return createJsonResponse({ success: true, data: MOCK_DASHBOARD });
+      }
+      if (target.endsWith('/payments/history')) {
+        return createJsonResponse({
+          success: true,
+          data: {
+            payments: paid
+              ? [
+                  {
+                    id: 'pay-rec-1',
+                    razorpayOrderId: 'order_test_123',
+                    razorpayPaymentId: 'pay_test_456',
+                    amount: 19900,
+                    currency: 'INR',
+                    status: 'paid',
+                    description: 'RupeeFlow Pro Upgrade',
+                    createdAt: '2026-12-09T08:00:00.000Z',
+                  },
+                ]
+              : [],
+          },
+        });
       }
       if (target.endsWith('/payments/create-order') && init?.method === 'POST') {
         return createJsonResponse(
@@ -498,6 +520,7 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
         );
       }
       if (target.endsWith('/payments/verify') && init?.method === 'POST') {
+        paid = true;
         return createJsonResponse({
           success: true,
           message: 'Welcome to RupeeFlow Pro!',
@@ -547,6 +570,8 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
 
       expect(screen.getByText('Active Pro Plan')).toBeInTheDocument();
       expect(screen.getByText('RupeeFlow Pro')).toBeInTheDocument();
+      expect(await screen.findByText('Recent Payment History')).toBeInTheDocument();
+      expect(screen.getByText('pay_test_456')).toBeInTheDocument();
       expect(
         fetchMock.mock.calls.some(
           ([url, init]) => String(url).endsWith('/payments/verify') && init?.method === 'POST'

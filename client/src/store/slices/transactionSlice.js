@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import {
+  clearAllTransactionsApi,
   createTransactionApi,
   deleteTransactionApi,
   fetchTransactionByIdApi,
@@ -104,6 +105,20 @@ export const deleteTransaction = createAsyncThunk(
       return deletedId;
     } catch (err) {
       return rejectWithValue(extractErrorPayload(err, 'Failed to delete transaction.'));
+    }
+  }
+);
+
+export const clearAllTransactions = createAsyncThunk(
+  'transactions/clearAllTransactions',
+  async (_, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const result = await clearAllTransactionsApi();
+      dispatch(resetTransactionFilters());
+      await syncAfterMutation(dispatch, getState);
+      return result;
+    } catch (err) {
+      return rejectWithValue(extractErrorPayload(err, 'Failed to clear transactions.'));
     }
   }
 );
@@ -234,6 +249,19 @@ const transactionSlice = createSlice({
         state.mutating = false;
         state.deletingId = null;
         state.mutationError = action.payload?.message || 'Failed to delete transaction.';
+      })
+      .addCase(clearAllTransactions.pending, (state) => {
+        state.mutating = true;
+        state.mutationError = null;
+      })
+      .addCase(clearAllTransactions.fulfilled, (state) => {
+        state.mutating = false;
+        state.items = [];
+        state.selectedTransaction = null;
+      })
+      .addCase(clearAllTransactions.rejected, (state, action) => {
+        state.mutating = false;
+        state.mutationError = action.payload?.message || 'Failed to clear transactions.';
       })
       .addCase(logoutUser.fulfilled, () => initialState)
       .addCase(logoutUser.rejected, () => initialState)

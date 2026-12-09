@@ -487,5 +487,23 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
     expect(await Transaction.countDocuments({ userId: regularUser.id })).toBe(1);
     const regularList = await regularAgent.get('/api/transactions').expect(200);
     expect(regularList.body.data.transactions[0].title).toBe('Regular Coffee');
+
+    // Demo user cannot call DELETE /api/transactions permanently (403)
+    const demoCsrf2 = (await demoAgent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;
+    await demoAgent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', demoCsrf2)
+      .send({ email: 'demo@rupeeflow.app', password: 'Demo@1234' })
+      .expect(200);
+    const demoAuthCsrf = (await demoAgent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;
+    await demoAgent.delete('/api/transactions').set('X-CSRF-Token', demoAuthCsrf).expect(403);
+
+    // Regular user can clear all own transactions via DELETE /api/transactions
+    const clearRes = await regularAgent
+      .delete('/api/transactions')
+      .set('X-CSRF-Token', regularCsrf)
+      .expect(200);
+    expect(clearRes.body.data.deletedCount).toBe(1);
+    expect(await Transaction.countDocuments({ userId: regularUser.id })).toBe(0);
   });
 });

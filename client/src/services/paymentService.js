@@ -14,3 +14,6 @@ export async function verifyProPaymentApi(payload) {
   });
   return res.data;
 }
+
+export const createRazorpayOrder = createProOrderApi;
+export const verifyRazorpayPayment = verifyProPaymentApi;

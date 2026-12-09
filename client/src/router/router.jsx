@@ -9,6 +9,7 @@ import { NotFoundPage } from '../pages/NotFoundPage.jsx';
 import { RegisterPage } from '../pages/RegisterPage.jsx';
 import { SettingsPage } from '../pages/SettingsPage.jsx';
 import { TransactionsPage } from '../pages/TransactionsPage.jsx';
+import { UpgradePage } from '../pages/UpgradePage.jsx';
 
 export const routeConfig = [
   {
@@ -31,6 +32,7 @@ export const routeConfig = [
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/transactions', element: <TransactionsPage /> },
           { path: '/settings', element: <SettingsPage /> },
+          { path: '/upgrade', element: <UpgradePage /> },
         ],
       },
     ],

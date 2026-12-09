@@ -3,7 +3,6 @@ import { createSlice } from '@reduxjs/toolkit';
 const initialState = {
   isMobileDrawerOpen: false,
   isServerWaking: false,
-  isUpgradeModalOpen: false,
   toast: null, // { id, type: 'success' | 'error' | 'info', message }
   transactionModal: {
     isOpen: false,
@@ -75,12 +74,6 @@ const uiSlice = createSlice({
     closeDeleteConfirm(state) {
       state.deleteConfirmTransaction = null;
     },
-    openUpgradeModal(state) {
-      state.isUpgradeModalOpen = true;
-    },
-    closeUpgradeModal(state) {
-      state.isUpgradeModalOpen = false;
-    },
   },
 });
 
@@ -97,8 +90,6 @@ export const {
   closeDetailModal,
   openDeleteConfirm,
   closeDeleteConfirm,
-  openUpgradeModal,
-  closeUpgradeModal,
 } = uiSlice.actions;
 
 export default uiSlice.reducer;

@@ -4,11 +4,9 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { logoutUser } from '../../store/slices/authSlice.js';
 import {
   openCreateTransactionModal,
-  openUpgradeModal,
   setMobileDrawerOpen,
   showToast,
 } from '../../store/slices/uiSlice.js';
-import { UpgradeProModal } from '../payments/UpgradeProModal.jsx';
 import { ConfirmDialog } from '../transactions/ConfirmDialog.jsx';
 import { TransactionDetailModal } from '../transactions/TransactionDetailModal.jsx';
 import { TransactionFormModal } from '../transactions/TransactionFormModal.jsx';
@@ -24,6 +22,7 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/transactions': 'Transactions',
   '/settings': 'Account Settings',
+  '/upgrade': 'Upgrade to Pro',
 };
 
 function getInitials(name = '') {
@@ -100,28 +99,29 @@ export function AppLayout() {
         </div>
 
         <div className="p-6 border-t border-outline-variant flex flex-col gap-2">
-          {user?.isPro ? (
-            <div className="flex items-center gap-2 px-3.5 py-2 rounded bg-primary-container text-on-primary-container">
+          <NavLink
+            to="/upgrade"
+            className={({ isActive }) =>
+              [
+                'w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded transition-colors duration-state-change ease-state-change',
+                isActive
+                  ? 'bg-primary-container text-on-primary-container'
+                  : 'bg-primary-container/50 text-on-primary-container hover:bg-primary-container',
+              ].join(' ')
+            }
+          >
+            <span className="flex items-center gap-2">
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                 workspace_premium
               </span>
-              <span className="font-label text-label-md">RupeeFlow Pro</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => dispatch(openUpgradeModal())}
-              className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded bg-primary-container/60 text-on-primary-container hover:bg-primary-container transition-colors duration-state-change ease-state-change cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                  workspace_premium
-                </span>
-                <span className="font-label text-label-md">Upgrade to Pro</span>
+              <span className="font-label text-label-md">
+                {user?.isPro ? 'RupeeFlow Pro' : 'Upgrade to Pro'}
               </span>
-              <span className="font-label text-label-sm tabular-nums">₹199</span>
-            </button>
-          )}
+            </span>
+            <span className="font-label text-label-sm tabular-nums">
+              {user?.isPro ? 'Active' : '₹199'}
+            </span>
+          </NavLink>
           <button
             type="button"
             onClick={handleLogout}
@@ -192,31 +192,29 @@ export function AppLayout() {
             </div>
 
             <div className="pt-4 border-t border-outline-variant flex flex-col gap-2">
-              {user?.isPro ? (
-                <div className="flex items-center gap-2 px-3.5 py-2 rounded bg-primary-container text-on-primary-container">
+              <NavLink
+                to="/upgrade"
+                className={({ isActive }) =>
+                  [
+                    'w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded transition-colors duration-state-change',
+                    isActive
+                      ? 'bg-primary-container text-on-primary-container'
+                      : 'bg-primary-container/50 text-on-primary-container hover:bg-primary-container',
+                  ].join(' ')
+                }
+              >
+                <span className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     workspace_premium
                   </span>
-                  <span className="font-label text-label-md">RupeeFlow Pro</span>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    dispatch(setMobileDrawerOpen(false));
-                    dispatch(openUpgradeModal());
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded bg-primary-container/60 text-on-primary-container hover:bg-primary-container transition-colors duration-state-change cursor-pointer"
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                      workspace_premium
-                    </span>
-                    <span className="font-label text-label-md">Upgrade to Pro</span>
+                  <span className="font-label text-label-md">
+                    {user?.isPro ? 'RupeeFlow Pro' : 'Upgrade to Pro'}
                   </span>
-                  <span className="font-label text-label-sm tabular-nums">₹199</span>
-                </button>
-              )}
+                </span>
+                <span className="font-label text-label-sm tabular-nums">
+                  {user?.isPro ? 'Active' : '₹199'}
+                </span>
+              </NavLink>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -305,11 +303,10 @@ export function AppLayout() {
         </main>
       </div>
 
-      {/* Global Transaction & Upgrade Modals */}
+      {/* Global Transaction Modals */}
       <TransactionFormModal />
       <TransactionDetailModal />
       <ConfirmDialog />
-      <UpgradeProModal />
 
       {/* Fixed Mobile Bottom Navigation */}
       <nav

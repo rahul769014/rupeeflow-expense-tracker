@@ -474,7 +474,7 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
     ).toBe(false);
   });
 
-  it('opens Upgrade to Pro modal, creates Razorpay order, verifies signature, and displays Pro badge', async () => {
+  it('navigates to /upgrade, renders Free vs Pro plans, verifies Razorpay payment, and displays Active Pro Plan', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       const target = String(url);
       if (target.includes('/categories')) {
@@ -533,14 +533,19 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
       await screen.findByText('Hi, Arjun');
 
       fireEvent.click(screen.getByRole('button', { name: /upgrade to pro \(₹199\)/i }));
-      expect(await screen.findByText('Upgrade to RupeeFlow Pro')).toBeInTheDocument();
+      expect(await screen.findByText('Upgrade Your Financial Tracking')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Free Plan' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Pro Plan' })).toBeInTheDocument();
+      expect(screen.getByText('Recommended')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Current Plan' })).toBeDisabled();
 
-      fireEvent.click(screen.getByRole('button', { name: /pay ₹199 with razorpay/i }));
+      fireEvent.click(screen.getByRole('button', { name: /pay with razorpay/i }));
 
       await waitFor(() => {
         expect(store.getState().auth.user?.isPro).toBe(true);
       });
 
+      expect(screen.getByText('Active Pro Plan')).toBeInTheDocument();
       expect(screen.getByText('RupeeFlow Pro')).toBeInTheDocument();
       expect(
         fetchMock.mock.calls.some(

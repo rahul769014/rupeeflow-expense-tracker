@@ -14,7 +14,7 @@
    - **Unified Transactions Flow:** Build `/transactions` with **Add Income** and **Add Expense** modals. Do **not** build separate `/income` or `/expenses` pages.
    - **Auth Scope:** Registration requires `name`, `email`, `password`, and `confirmPassword`. Do **not** implement `Continue with Google` or `Continue as Guest` in the MVP.
    - **Dashboard Scope:** Render **Monthly Cash Flow** and **Category Expense Breakdown** charts on `/dashboard`. Do **not** render `Latest Budgets` or a separate `/reports` page in the MVP.
-   - **No Subscriptions / Post-Core-MVP Scope:** Remove recurring pricing tiers, `My Budgets`, `Recurring` badges, custom category CRUD, and CSV/PDF export. Post-core-MVP **Razorpay Standard Checkout (Test Mode)** is implemented as a one-time **RupeeFlow Pro (₹199)** upgrade (`Upgrade to Pro (₹199)` modal + `POST /api/payments/create-order` + `POST /api/payments/verify`).
+   - **No Subscriptions / Post-Core-MVP Scope:** Remove recurring pricing tiers, `My Budgets`, `Recurring` badges, custom category CRUD, and CSV/PDF export. Post-core-MVP **Razorpay Standard Checkout (Test Mode)** is implemented as a one-time **RupeeFlow Pro (₹199)** upgrade via the dedicated `/upgrade` page (`UpgradePage.jsx` + `POST /api/payments/create-order` + `POST /api/payments/verify`).
    - **No AI Services:** Never add AI/LLM features or Open Banking integrations.
 3. **Stop on New Conflicts:** If you encounter an unspecified requirement or contradiction between documents during implementation, stop and ask for clarification instead of guessing.
 4. **Keep Docs & Code Synced:** Do not silently alter API contracts, DB schemas, or design tokens in code without updating the corresponding `.md` specification upon approval.
@@ -56,7 +56,7 @@ Follow the exact two-root layout defined in `ARCHITECTURE.md` Section 5:
 
 1. **Routing (`createBrowserRouter`):**
    - Public routes: `/`, `/login`, `/register`.
-   - Protected routes (wrapped in `<ProtectedRoute>` + `<AppLayout>`): `/dashboard`, `/transactions`, `/settings`.
+   - Protected routes (wrapped in `<ProtectedRoute>` + `<AppLayout>`): `/dashboard`, `/transactions`, `/settings`, `/upgrade`.
    - Fallback: `*` (404 page).
    - Hydrate auth session on app startup via `GET /api/auth/me` before rendering protected redirects (`authStatus === 'checking'` shows a neutral loader).
 2. **Redux Toolkit State:**

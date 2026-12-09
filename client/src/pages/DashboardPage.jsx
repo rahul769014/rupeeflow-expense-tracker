@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/common/Button.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
 import { CategoryBreakdownCard } from '../components/dashboard/CategoryBreakdownCard.jsx';
@@ -8,11 +9,11 @@ import { MonthlyCashFlowChart } from '../components/dashboard/MonthlyCashFlowCha
 import { RecentTransactionsCard } from '../components/dashboard/RecentTransactionsCard.jsx';
 import { fetchCategories } from '../store/slices/categorySlice.js';
 import { fetchDashboardData, setDashboardMonth } from '../store/slices/dashboardSlice.js';
-import { openUpgradeModal } from '../store/slices/uiSlice.js';
 import { getCurrentYearMonth } from '../utils/formatDate.js';
 
 export function DashboardPage() {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const user = useSelector((state) => state.auth.user);
   const categories = useSelector((state) => state.categories.items);
   const categoriesLoaded = useSelector((state) => state.categories.loaded);
@@ -69,7 +70,7 @@ export function DashboardPage() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => dispatch(openUpgradeModal())}
+              onClick={() => navigate('/upgrade')}
             >
               Upgrade to Pro (₹199)
             </Button>

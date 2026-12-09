@@ -25,7 +25,7 @@ Visitors and recruiters can click **Try Demo Account** on the `/login` page (or 
 - **Income & Expense CRUD:** Add, view details, edit, and delete transactions through accessible modal workflows with inline field validation.
 - **Search, Filtering, Sorting & Pagination:** Filter ledger entries by search keyword, type (`income` / `expense`), category, payment method (`Digital / UPI` / `Cash`), and date range, with server-side sorting and pagination.
 - **Dashboard Analytics:** Exact integer-paise (`amountPaise`) aggregations powering KPI cards (`Total Balance`, `Total Income`, `Total Expenses`), a 6-month `Monthly Cash Flow` grouped bar chart, a `Category Breakdown` SVG donut chart, and `Recent Transactions`.
-- **RupeeFlow Pro Checkout (Razorpay Test Mode):** One-time ₹199 upgrade workflow using Razorpay Standard Checkout (`https://checkout.razorpay.com/v1/checkout.js`) with server-side order creation (`POST /api/payments/create-order`), HMAC-SHA256 signature verification (`POST /api/payments/verify`), `Payment` persistence, and instant `Pro` badge updates.
+- **RupeeFlow Pro Checkout (Razorpay Test Mode):** Dedicated `/upgrade` Free vs. Pro comparison page using Razorpay Standard Checkout (`https://checkout.razorpay.com/v1/checkout.js`) with server-side order creation (`POST /api/payments/create-order`), HMAC-SHA256 signature verification (`POST /api/payments/verify`), `Payment` persistence, and instant `Pro` badge updates.
 - **Responsive Mobile-First UI:** Cleanly stacked mobile transaction cards (`< 640px`), responsive header and drawer navigation, and zero horizontal overflow down to `375px` viewports.
 - **Cold-Start Awareness:** Built-in 3-second request tracker displays a `"Waking up server, please wait..."` status indicator during Render free-tier cold starts.
 
@@ -114,7 +114,7 @@ Open http://localhost:5173 in your browser.
 ## Testing Razorpay Checkout (Test Mode)
 
 1. Sign in (or click **Try Demo Account** on `/login`).
-2. Click **Upgrade to Pro (₹199)** in the sidebar or dashboard greeting bar, then click **Pay ₹199 with Razorpay**.
+2. Click **Upgrade to Pro** in the sidebar (or **Upgrade to Pro (₹199)** on `/dashboard`) to open `/upgrade`, then click **⚡ Pay with Razorpay**.
 3. In the Razorpay Test Mode modal, choose **UPI** and enter `success@razorpay` to complete a simulated ₹199 payment without real charges.
 4. The backend verifies `razorpay_order_id|razorpay_payment_id` via HMAC-SHA256, records the `Payment`, sets `isPro: true`, and displays the **Pro** badge across the workspace.
 

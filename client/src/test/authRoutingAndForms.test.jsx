@@ -173,7 +173,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     });
   });
 
-  it('renders approved navigation in AppLayout with Upgrade to Pro CTA and without Budgets', () => {
+  it('renders approved navigation in AppLayout with Upgrade to Pro link and navigates to /upgrade', async () => {
     renderApp({
       initialEntries: ['/dashboard'],
       authOverrides: {
@@ -186,8 +186,14 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     expect(screen.getAllByRole('link', { name: /dashboard/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /transactions/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /settings/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /upgrade to pro/i }).length).toBeGreaterThan(0);
+    const upgradeLinks = screen.getAllByRole('link', { name: /upgrade to pro/i });
+    expect(upgradeLinks.length).toBeGreaterThan(0);
     expect(screen.queryByText(/budgets/i)).not.toBeInTheDocument();
+
+    fireEvent.click(upgradeLinks[0]);
+    expect(await screen.findByText('Upgrade Your Financial Tracking')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Free Plan' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pro Plan' })).toBeInTheDocument();
   });
 
   it('allows updating profile name on SettingsPage and validates password change', async () => {

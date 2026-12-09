@@ -15,14 +15,17 @@ import { BrandLogo } from './BrandLogo.jsx';
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', mobileLabel: 'Home', icon: 'dashboard' },
   { to: '/transactions', label: 'Transactions', mobileLabel: 'Ledger', icon: 'receipt_long' },
+  { to: '/payments', label: 'Payment History', mobileLabel: 'Payments', icon: 'payments' },
   { to: '/settings', label: 'Settings', mobileLabel: 'Settings', icon: 'settings' },
 ];
 
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/transactions': 'Transactions',
+  '/payments': 'Payment History',
   '/settings': 'Account Settings',
   '/upgrade': 'Upgrade to Pro',
+  '/upgrade/checkout': 'Checkout',
 };
 
 function getInitials(name = '') {
@@ -40,6 +43,7 @@ export function AppLayout() {
   const isMobileDrawerOpen = useSelector((state) => state.ui.isMobileDrawerOpen);
 
   const pageTitle = PAGE_TITLES[location.pathname] || 'RupeeFlow';
+  const isPaymentsRoute = location.pathname === '/payments';
   const initials = getInitials(user?.name);
 
   useEffect(() => {
@@ -251,6 +255,16 @@ export function AppLayout() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {isPaymentsRoute && (
+              <Link
+                to="/upgrade"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded bg-primary-container text-on-primary-container hover:opacity-90 font-label text-label-md sm:text-label-lg transition-opacity duration-state-change whitespace-nowrap"
+              >
+                <span aria-hidden="true">⚡</span>
+                <span>Renew Plan</span>
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={() => dispatch(openCreateTransactionModal('income'))}
@@ -269,7 +283,10 @@ export function AppLayout() {
               type="button"
               aria-label="Add Expense"
               onClick={() => dispatch(openCreateTransactionModal('expense'))}
-              className="inline-flex items-center justify-center gap-1 sm:gap-2 px-2.5 py-2 sm:px-4 sm:py-2.5 rounded bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change shadow-sm cursor-pointer"
+              className={[
+                'items-center justify-center gap-1 sm:gap-2 px-2.5 py-2 sm:px-4 sm:py-2.5 rounded bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change shadow-sm cursor-pointer',
+                isPaymentsRoute ? 'hidden sm:inline-flex' : 'inline-flex',
+              ].join(' ')}
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                 add
@@ -311,7 +328,7 @@ export function AppLayout() {
       {/* Fixed Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface-card border-t border-outline-variant px-2 py-2 grid grid-cols-3 gap-1"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface-card border-t border-outline-variant px-2 py-2 grid grid-cols-4 gap-1"
       >
         {NAV_ITEMS.map((item) => (
           <NavLink

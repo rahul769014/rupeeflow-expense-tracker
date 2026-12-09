@@ -6,9 +6,11 @@ import { DashboardPage } from '../pages/DashboardPage.jsx';
 import { LandingPage } from '../pages/LandingPage.jsx';
 import { LoginPage } from '../pages/LoginPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
+import { PaymentHistoryPage } from '../pages/PaymentHistoryPage.jsx';
 import { RegisterPage } from '../pages/RegisterPage.jsx';
 import { SettingsPage } from '../pages/SettingsPage.jsx';
 import { TransactionsPage } from '../pages/TransactionsPage.jsx';
+import { UpgradeCheckoutPage } from '../pages/UpgradeCheckoutPage.jsx';
 import { UpgradePage } from '../pages/UpgradePage.jsx';
 
 export const routeConfig = [
@@ -31,8 +33,10 @@ export const routeConfig = [
         children: [
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/transactions', element: <TransactionsPage /> },
+          { path: '/payments', element: <PaymentHistoryPage /> },
           { path: '/settings', element: <SettingsPage /> },
           { path: '/upgrade', element: <UpgradePage /> },
+          { path: '/upgrade/checkout', element: <UpgradeCheckoutPage /> },
         ],
       },
     ],

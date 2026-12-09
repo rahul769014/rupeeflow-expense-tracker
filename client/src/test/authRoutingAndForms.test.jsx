@@ -185,6 +185,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
 
     expect(screen.getAllByRole('link', { name: /dashboard/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /transactions/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /payment history/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /settings/i }).length).toBeGreaterThan(0);
     const upgradeLinks = screen.getAllByRole('link', { name: /upgrade to pro/i });
     expect(upgradeLinks.length).toBeGreaterThan(0);
@@ -194,6 +195,92 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     expect(await screen.findByText('Upgrade Your Financial Tracking')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Free Plan' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Pro Plan' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /view payment history/i })).toHaveAttribute(
+      'href',
+      '/payments'
+    );
+  });
+
+  it('renders /payments KPIs, filters invoices by search and status, and opens GST Tax Receipt modal', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).endsWith('/payments/history')) {
+        return createJsonResponse({
+          success: true,
+          data: {
+            payments: [
+              {
+                id: 'inv-1',
+                razorpayOrderId: 'order_paid_1',
+                razorpayPaymentId: 'pay_paid_1',
+                amount: 19900,
+                currency: 'INR',
+                status: 'paid',
+                description: 'RupeeFlow Pro Upgrade',
+                createdAt: '2026-12-09T08:00:00.000Z',
+              },
+              {
+                id: 'inv-2',
+                razorpayOrderId: 'order_fail_2',
+                razorpayPaymentId: null,
+                amount: 19900,
+                currency: 'INR',
+                status: 'failed',
+                description: 'RupeeFlow Pro Upgrade',
+                createdAt: '2026-12-08T08:00:00.000Z',
+              },
+            ],
+          },
+        });
+      }
+      return createJsonResponse({ success: false, message: 'Unexpected call' }, 404);
+    });
+
+    renderApp({
+      initialEntries: ['/payments'],
+      authOverrides: {
+        authStatus: 'authenticated',
+        isAuthenticated: true,
+        user: {
+          id: 'u1',
+          name: 'Arjun Mehta',
+          email: 'arjun@example.com',
+          isPro: true,
+          proUpgradedAt: '2026-12-09T08:00:00.000Z',
+        },
+      },
+    });
+
+    expect(await screen.findByText('Monthly Razorpay Invoices')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /renew plan/i })).toHaveAttribute('href', '/upgrade');
+    expect(screen.getByText('1 paid invoice')).toBeInTheDocument();
+    expect(screen.getByText('pay_paid_1')).toBeInTheDocument();
+    expect(screen.getByText('order_fail_2')).toBeInTheDocument();
+
+    // Filter by status = paid
+    fireEvent.change(screen.getByLabelText('Filter invoices by status'), {
+      target: { value: 'paid' },
+    });
+    expect(screen.getByText('pay_paid_1')).toBeInTheDocument();
+    expect(screen.queryByText('order_fail_2')).not.toBeInTheDocument();
+
+    // Reset status filter and search by order ID
+    fireEvent.change(screen.getByLabelText('Filter invoices by status'), {
+      target: { value: 'all' },
+    });
+    fireEvent.change(screen.getByLabelText('Search month or ID'), {
+      target: { value: 'order_fail_2' },
+    });
+    expect(screen.getByText('order_fail_2')).toBeInTheDocument();
+    expect(screen.queryByText('pay_paid_1')).not.toBeInTheDocument();
+
+    // Clear search and open GST Receipt modal
+    fireEvent.change(screen.getByLabelText('Search month or ID'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'View receipt for pay_paid_1' }));
+    expect(await screen.findByText('GST Tax Receipt')).toBeInTheDocument();
+    expect(screen.getByText('₹168.64')).toBeInTheDocument();
+    expect(screen.getByText('₹30.36')).toBeInTheDocument();
   });
 
   it('allows updating profile name on SettingsPage and validates password change', async () => {

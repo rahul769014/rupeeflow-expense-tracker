@@ -474,7 +474,7 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
     ).toBe(false);
   });
 
-  it('navigates to /upgrade, renders Free vs Pro plans, verifies Razorpay payment, and displays Active Pro Plan', async () => {
+  it('navigates /upgrade -> /upgrade/checkout, switches payment tabs, verifies Razorpay payment, and redirects to /payments', async () => {
     let paid = false;
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       const target = String(url);
@@ -563,15 +563,22 @@ describe('Dashboard, Transactions Page & CRUD Modals', () => {
       expect(screen.getByRole('button', { name: 'Current Plan' })).toBeDisabled();
 
       fireEvent.click(screen.getByRole('button', { name: /pay with razorpay/i }));
+      expect(await screen.findByText('Choose Payment Method')).toBeInTheDocument();
+      expect(screen.getByText('Includes ₹30.36 GST (18%)')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('success@razorpay')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Card' }));
+      expect(screen.getByPlaceholderText('4111 •••• •••• 1111')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'UPI / QR' }));
+
+      fireEvent.click(screen.getByRole('button', { name: /pay ₹199\.00 now/i }));
 
       await waitFor(() => {
         expect(store.getState().auth.user?.isPro).toBe(true);
       });
 
-      expect(screen.getByText('Active Pro Plan')).toBeInTheDocument();
-      expect(screen.getByText('RupeeFlow Pro')).toBeInTheDocument();
-      expect(await screen.findByText('Recent Payment History')).toBeInTheDocument();
-      expect(screen.getByText('pay_test_456')).toBeInTheDocument();
+      expect(await screen.findByText('Monthly Razorpay Invoices')).toBeInTheDocument();
+      expect(await screen.findByText('pay_test_456')).toBeInTheDocument();
       expect(
         fetchMock.mock.calls.some(
           ([url, init]) => String(url).endsWith('/payments/verify') && init?.method === 'POST'

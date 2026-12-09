@@ -4,6 +4,7 @@ import {
   apiRequest,
   clearCachedCsrfToken,
   ensureCsrfToken,
+  setSlowServerHandler,
   setUnauthorizedHandler,
 } from '../services/apiClient.js';
 
@@ -18,12 +19,15 @@ describe('apiClient', () => {
   beforeEach(() => {
     clearCachedCsrfToken();
     setUnauthorizedHandler(null);
+    setSlowServerHandler(null);
     document.cookie = 'csrfToken=; Max-Age=0; path=/';
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     setUnauthorizedHandler(null);
+    setSlowServerHandler(null);
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -160,5 +164,32 @@ describe('apiClient', () => {
         }),
       })
     );
+  });
+
+  it('notifies slowServerHandler after 3 seconds and clears it when the request completes', async () => {
+    vi.useFakeTimers();
+    const slowHandler = vi.fn();
+    setSlowServerHandler(slowHandler);
+
+    let resolveFetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    const requestPromise = apiRequest('/auth/me', { skipAuthRedirect: true });
+
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(slowHandler).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(slowHandler).toHaveBeenCalledWith(true);
+
+    resolveFetch(createJsonResponse({ success: true, data: { user: { id: 'u1' } } }));
+    await requestPromise;
+
+    expect(slowHandler).toHaveBeenLastCalledWith(false);
   });
 });

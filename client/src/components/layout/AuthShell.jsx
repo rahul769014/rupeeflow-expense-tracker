@@ -30,12 +30,14 @@ export function AuthShell({ title, subtitle, children, footer }) {
       </section>
 
       {/* Right Auth Card Panel */}
-      <section className="flex-1 flex items-center justify-center p-4 sm:p-8 bg-surface min-h-screen">
-        <Card padding="lg" className="w-full max-w-md flex flex-col gap-6">
+      <section className="flex-1 flex items-center justify-center p-3 sm:p-8 bg-surface min-h-screen">
+        <Card padding="lg" className="w-full max-w-md flex flex-col gap-5 sm:gap-6 p-5 sm:p-8">
           <header className="flex flex-col items-center text-center gap-4">
             <BrandLogo size="lg" />
             <div className="flex flex-col gap-1">
-              <h1 className="font-headline text-headline-lg text-on-surface">{title}</h1>
+              <h1 className="font-headline text-headline-md sm:text-headline-lg text-on-surface">
+                {title}
+              </h1>
               <p className="font-body text-body-md text-on-surface-variant">{subtitle}</p>
             </div>
           </header>

@@ -2,6 +2,7 @@ import { createSlice } from '@reduxjs/toolkit';
 
 const initialState = {
   isMobileDrawerOpen: false,
+  isServerWaking: false,
   toast: null, // { id, type: 'success' | 'error' | 'info', message }
   transactionModal: {
     isOpen: false,
@@ -22,6 +23,9 @@ const uiSlice = createSlice({
     },
     toggleMobileDrawer(state) {
       state.isMobileDrawerOpen = !state.isMobileDrawerOpen;
+    },
+    setServerWaking(state, action) {
+      state.isServerWaking = Boolean(action.payload);
     },
     showToast(state, action) {
       state.toast = {
@@ -76,6 +80,7 @@ const uiSlice = createSlice({
 export const {
   setMobileDrawerOpen,
   toggleMobileDrawer,
+  setServerWaking,
   showToast,
   clearToast,
   openCreateTransactionModal,

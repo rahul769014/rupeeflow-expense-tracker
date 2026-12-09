@@ -141,6 +141,38 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     expect(store.getState().auth.isAuthenticated).toBe(true);
   });
 
+  it('fills demo credentials and signs in when clicking Try Demo Account on LoginPage', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-d1' } }))
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          success: true,
+          data: {
+            user: { id: 'demo-1', name: 'Aarav Sharma', email: 'demo@rupeeflow.app' },
+            csrfToken: 'csrf-d2',
+          },
+        })
+      )
+      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-d3' } }));
+
+    const { store } = renderApp({ initialEntries: ['/login'] });
+
+    fireEvent.click(screen.getByRole('button', { name: /try demo account/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
+    expect(store.getState().auth.user?.email).toBe('demo@rupeeflow.app');
+
+    const loginCall = fetchMock.mock.calls.find(
+      ([url, init]) => String(url).endsWith('/auth/login') && init?.method === 'POST'
+    );
+    expect(loginCall).toBeDefined();
+    expect(JSON.parse(loginCall[1].body)).toEqual({
+      email: 'demo@rupeeflow.app',
+      password: 'Demo@1234',
+    });
+  });
+
   it('renders approved MVP navigation in AppLayout without Budgets or Upgrade to Pro', () => {
     renderApp({
       initialEntries: ['/dashboard'],

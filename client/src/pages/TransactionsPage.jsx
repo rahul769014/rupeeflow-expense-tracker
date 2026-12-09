@@ -353,9 +353,9 @@ export function TransactionsPage() {
             />
           )
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-surface border-b border-outline-variant">
+          <div className="sm:overflow-x-auto">
+            <table className="w-full text-left border-collapse block sm:table">
+              <thead className="hidden sm:table-header-group bg-surface border-b border-outline-variant">
                 <tr>
                   <th scope="col" className="px-4 py-3 text-on-surface-variant uppercase">
                     <span className="font-label text-label-md">Title</span>
@@ -419,7 +419,7 @@ export function TransactionsPage() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant">
+              <tbody className="block sm:table-row-group divide-y divide-outline-variant">
                 {items.map((tx) => {
                   const displayTitle = tx.title?.trim() || tx.category?.name || 'Transaction';
                   const isIncome = tx.type === 'income';
@@ -427,39 +427,57 @@ export function TransactionsPage() {
                   return (
                     <tr
                       key={tx.id}
-                      className="hover:bg-surface transition-colors duration-state-change ease-state-change"
+                      className="block sm:table-row p-4 sm:p-0 hover:bg-surface transition-colors duration-state-change ease-state-change"
                     >
-                      <td className="px-4 py-3 text-on-surface">
+                      <td className="flex items-center justify-between gap-2 pb-1.5 sm:table-cell sm:px-4 sm:py-3 text-on-surface">
+                        <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                          Title
+                        </span>
                         <button
                           type="button"
                           onClick={() => dispatch(openDetailModal(tx))}
-                          className="font-body text-body-md text-left text-on-surface hover:text-primary focus-visible:outline-none focus-visible:underline cursor-pointer"
+                          className="font-body text-body-md text-right sm:text-left text-on-surface hover:text-primary focus-visible:outline-none focus-visible:underline cursor-pointer truncate max-w-[65%] sm:max-w-none"
                         >
                           {displayTitle}
                         </button>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-4 sm:py-3">
+                        <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                          Category
+                        </span>
                         <CategoryBadge category={tx.category} />
                       </td>
-                      <td className="px-4 py-3 text-on-surface-variant whitespace-nowrap">
+                      <td className="flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-4 sm:py-3 text-on-surface-variant whitespace-nowrap">
+                        <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                          Method
+                        </span>
                         <span className="font-body text-body-sm">
                           {tx.paymentMethod || '—'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-on-surface-variant tabular-nums whitespace-nowrap">
+                      <td className="flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-4 sm:py-3 text-on-surface-variant tabular-nums whitespace-nowrap">
+                        <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                          Date
+                        </span>
                         <span className="font-body text-body-md">{formatDisplayDate(tx.date)}</span>
                       </td>
                       <td
                         className={[
-                          'px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap',
+                          'flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-4 sm:py-3 sm:text-right font-semibold tabular-nums whitespace-nowrap',
                           isIncome ? 'text-on-income-container' : 'text-on-expense-container',
                         ].join(' ')}
                       >
+                        <span className="sm:hidden font-label text-label-md text-on-surface-variant font-semibold">
+                          Amount
+                        </span>
                         <span className="font-body text-body-md">
                           {formatInrFromPaise(tx.amountPaise, { type: tx.type })}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <td className="flex items-center justify-between gap-2 pt-1.5 sm:table-cell sm:px-4 sm:py-3 sm:text-right whitespace-nowrap">
+                        <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                          Actions
+                        </span>
                         <div className="inline-flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -510,7 +528,7 @@ export function TransactionsPage() {
               <strong className="text-on-surface">{pagination.totalItems}</strong>
             </p>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
                 size="sm"

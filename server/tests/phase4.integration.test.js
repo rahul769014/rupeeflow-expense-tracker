@@ -7,7 +7,7 @@ import { disconnectDB } from '../src/config/db.js';
 import Category from '../src/models/Category.js';
 import Transaction from '../src/models/Transaction.js';
 import User from '../src/models/User.js';
-import { seedDefaultCategories } from '../src/seeds/seedCategories.js';
+import { seedDefaultCategories, seedDemoAccount } from '../src/seeds/seedCategories.js';
 
 function getIsolatedTestMongoUri() {
   const rawUri = process.env.MONGO_URI?.trim();
@@ -398,5 +398,33 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
     expect(dash.categoryExpenseBreakdown[0].slug).toBe('housing-rent');
     expect(dash.recentTransactions).toHaveLength(4);
     expect(dash.recentTransactions[0].title).toBe('Metro Ticket');
+  });
+
+  it('idempotently seeds demo@rupeeflow.app with realistic transactions and allows demo login', async () => {
+    const firstSeed = await seedDemoAccount();
+    expect(firstSeed.userCreated).toBe(true);
+    expect(firstSeed.transactionsInserted).toBe(15);
+    expect(firstSeed.totalDemoTransactions).toBe(15);
+
+    const secondSeed = await seedDemoAccount();
+    expect(secondSeed.userCreated).toBe(false);
+    expect(secondSeed.transactionsInserted).toBe(0);
+    expect(secondSeed.totalDemoTransactions).toBe(15);
+
+    const agent = request.agent(app);
+    const csrfRes = await agent.get('/api/auth/csrf-token').expect(200);
+
+    const loginRes = await agent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', csrfRes.body.data.csrfToken)
+      .send({ email: 'demo@rupeeflow.app', password: 'Demo@1234' })
+      .expect(200);
+
+    expect(loginRes.body.data.user.email).toBe('demo@rupeeflow.app');
+
+    const dashRes = await agent.get('/api/dashboard/summary').expect(200);
+    expect(dashRes.body.data.overall.totalIncomePaise).toBeGreaterThan(0);
+    expect(dashRes.body.data.overall.totalExpensesPaise).toBeGreaterThan(0);
+    expect(dashRes.body.data.categoryExpenseBreakdown.length).toBeGreaterThanOrEqual(4);
   });
 });

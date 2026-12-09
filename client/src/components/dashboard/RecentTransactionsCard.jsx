@@ -37,7 +37,7 @@ export function RecentTransactionsCard({ transactions = [], categories = [], loa
       aria-label="Recent Transactions"
       className="bg-surface-card rounded-md border border-outline-variant shadow-sm overflow-hidden flex flex-col"
     >
-      <div className="p-6 border-b border-outline-variant flex flex-col gap-4">
+      <div className="p-4 sm:p-6 border-b border-outline-variant flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-headline text-title-lg text-on-surface">Recent Transactions</h2>
           <Link
@@ -108,9 +108,9 @@ export function RecentTransactionsCard({ transactions = [], categories = [], loa
           }}
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-surface border-b border-outline-variant">
+        <div className="sm:overflow-x-auto">
+          <table className="w-full text-left border-collapse block sm:table">
+            <thead className="hidden sm:table-header-group bg-surface border-b border-outline-variant">
               <tr>
                 <th scope="col" className="px-6 py-3.5 text-on-surface-variant uppercase">
                   <span className="font-label text-label-md">Title</span>
@@ -129,41 +129,56 @@ export function RecentTransactionsCard({ transactions = [], categories = [], loa
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-outline-variant">
+            <tbody className="block sm:table-row-group divide-y divide-outline-variant">
               {filteredTransactions.map((tx) => {
                 const displayTitle = tx.title?.trim() || tx.category?.name || 'Transaction';
                 const isIncome = tx.type === 'income';
                 return (
                   <tr
                     key={tx.id}
-                    className="hover:bg-surface transition-colors duration-state-change ease-state-change"
+                    className="block sm:table-row p-4 sm:p-0 hover:bg-surface transition-colors duration-state-change ease-state-change"
                   >
-                    <td className="px-4 py-2.5 text-on-surface font-medium">
+                    <td className="flex items-center justify-between gap-2 pb-1.5 sm:table-cell sm:px-4 sm:py-2.5 text-on-surface font-medium">
+                      <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                        Title
+                      </span>
                       <button
                         type="button"
                         onClick={() => dispatch(openDetailModal(tx))}
-                        className="font-body text-body-md text-left text-on-surface hover:text-primary focus-visible:outline-none focus-visible:underline cursor-pointer"
+                        className="font-body text-body-md text-right sm:text-left text-on-surface hover:text-primary focus-visible:outline-none focus-visible:underline cursor-pointer truncate max-w-[65%] sm:max-w-none"
                       >
                         {displayTitle}
                       </button>
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-4 sm:py-2.5">
+                      <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                        Category
+                      </span>
                       <CategoryBadge category={tx.category} />
                     </td>
-                    <td className="px-4 py-2.5 text-on-surface-variant tabular-nums whitespace-nowrap">
+                    <td className="flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-4 sm:py-2.5 text-on-surface-variant tabular-nums whitespace-nowrap">
+                      <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                        Date
+                      </span>
                       <span className="font-body text-body-md">{formatDisplayDate(tx.date)}</span>
                     </td>
                     <td
                       className={[
-                        'px-4 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap',
+                        'flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-4 sm:py-2.5 sm:text-right font-semibold tabular-nums whitespace-nowrap',
                         isIncome ? 'text-on-income-container' : 'text-on-expense-container',
                       ].join(' ')}
                     >
+                      <span className="sm:hidden font-label text-label-md text-on-surface-variant font-semibold">
+                        Amount
+                      </span>
                       <span className="font-body text-body-md">
                         {formatInrFromPaise(tx.amountPaise, { type: tx.type })}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    <td className="flex items-center justify-between gap-2 pt-1.5 sm:table-cell sm:px-4 sm:py-2.5 sm:text-right whitespace-nowrap">
+                      <span className="sm:hidden font-label text-label-md text-on-surface-variant">
+                        Actions
+                      </span>
                       <div className="inline-flex items-center justify-end gap-1">
                         <button
                           type="button"

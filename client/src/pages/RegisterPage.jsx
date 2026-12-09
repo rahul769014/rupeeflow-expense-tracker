@@ -13,6 +13,7 @@ export function RegisterPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { loading, error, fieldErrors } = useSelector((state) => state.auth);
+  const isServerWaking = useSelector((state) => state.ui.isServerWaking);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -72,6 +73,9 @@ export function RegisterPage() {
       }
     >
       <div className="flex flex-col gap-4">
+        {isServerWaking && loading && (
+          <StatusBanner variant="info" message="Waking up server, please wait..." />
+        )}
         <StatusBanner variant="error" message={error} />
 
         <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>

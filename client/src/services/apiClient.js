@@ -1,8 +1,13 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').trim().replace(/\/+$/, '');
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const SLOW_SERVER_THRESHOLD_MS = 3000;
 
 let cachedCsrfToken = null;
 let unauthorizedHandler = null;
+let slowServerHandler = null;
+let activeRequestCount = 0;
+let slowRequestTimer = null;
+let isSlowServerNotified = false;
 
 export class ApiError extends Error {
   constructor(message, status, errors = []) {
@@ -17,8 +22,52 @@ export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
+export function setSlowServerHandler(handler) {
+  slowServerHandler = handler;
+}
+
 export function clearCachedCsrfToken() {
   cachedCsrfToken = null;
+}
+
+function beginTrackedRequest() {
+  activeRequestCount += 1;
+  if (activeRequestCount === 1 && !slowRequestTimer && typeof window !== 'undefined') {
+    slowRequestTimer = window.setTimeout(() => {
+      slowRequestTimer = null;
+      if (activeRequestCount > 0 && !isSlowServerNotified) {
+        isSlowServerNotified = true;
+        if (typeof slowServerHandler === 'function') {
+          slowServerHandler(true);
+        }
+      }
+    }, SLOW_SERVER_THRESHOLD_MS);
+  }
+}
+
+function endTrackedRequest() {
+  activeRequestCount = Math.max(0, activeRequestCount - 1);
+  if (activeRequestCount === 0) {
+    if (slowRequestTimer && typeof window !== 'undefined') {
+      window.clearTimeout(slowRequestTimer);
+      slowRequestTimer = null;
+    }
+    if (isSlowServerNotified) {
+      isSlowServerNotified = false;
+      if (typeof slowServerHandler === 'function') {
+        slowServerHandler(false);
+      }
+    }
+  }
+}
+
+async function trackedFetch(url, options) {
+  beginTrackedRequest();
+  try {
+    return await fetch(url, options);
+  } finally {
+    endTrackedRequest();
+  }
 }
 
 function readCookie(name) {
@@ -45,7 +94,7 @@ export async function ensureCsrfToken(forceRefresh = false) {
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}/auth/csrf-token`, {
+  const response = await trackedFetch(`${API_BASE_URL}/auth/csrf-token`, {
     method: 'GET',
     credentials: 'include',
   });
@@ -83,7 +132,7 @@ export async function apiRequest(path, options = {}) {
 
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
+    response = await trackedFetch(`${API_BASE_URL}${normalizedPath}`, {
       method,
       credentials: 'include',
       headers,

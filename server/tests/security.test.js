@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import app from '../src/app.js';
-import { getAuthCookieOptions } from '../src/config/cookies.js';
+import { getAuthCookieOptions, getCsrfCookieOptions } from '../src/config/cookies.js';
 import { getEnv, validateRequiredEnv } from '../src/config/env.js';
 import { createAuthRateLimiter } from '../src/middleware/rateLimitMiddleware.js';
 
@@ -30,7 +30,7 @@ describe('Security, validation, CSRF, rate-limit, and error handling', () => {
     process.env.JWT_SECRET = 'test_jwt_secret_for_offline_security_suite_123456';
   });
 
-  it('issues readable csrfToken cookie via GET /api/auth/csrf-token', async () => {
+  it('issues readable csrfToken cookie via GET /api/auth/csrf-token and /api/auth/csrf', async () => {
     const res = await request(app).get('/api/auth/csrf-token');
 
     expect(res.status).toBe(200);
@@ -41,6 +41,10 @@ describe('Security, validation, CSRF, rate-limit, and error handling', () => {
     const setCookieHeader = res.headers['set-cookie']?.join(';') || '';
     expect(setCookieHeader).toContain('csrfToken=');
     expect(setCookieHeader).not.toContain('csrfToken=' + res.body.data.csrfToken + '; HttpOnly');
+
+    const aliasRes = await request(app).get('/api/auth/csrf');
+    expect(aliasRes.status).toBe(200);
+    expect(typeof aliasRes.body.data.csrfToken).toBe('string');
   });
 
   it('rejects state-changing requests missing or mismatching CSRF token or Origin with 403', async () => {
@@ -153,7 +157,7 @@ describe('Security, validation, CSRF, rate-limit, and error handling', () => {
     try {
       process.env.NODE_ENV = 'production';
       process.env.CLIENT_URL = 'https://rupeeflow.vercel.app///';
-      delete process.env.COOKIE_SAME_SITE;
+      process.env.COOKIE_SAME_SITE = 'lax';
 
       const env = getEnv();
       expect(env.clientUrl).toBe('https://rupeeflow.vercel.app');
@@ -162,6 +166,24 @@ describe('Security, validation, CSRF, rate-limit, and error handling', () => {
         httpOnly: true,
         secure: true,
         sameSite: 'none',
+      });
+      expect(getCsrfCookieOptions()).toMatchObject({
+        httpOnly: false,
+        secure: true,
+        sameSite: 'none',
+      });
+
+      process.env.NODE_ENV = 'development';
+      process.env.COOKIE_SAME_SITE = 'lax';
+      expect(getAuthCookieOptions()).toMatchObject({
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+      });
+      expect(getCsrfCookieOptions()).toMatchObject({
+        httpOnly: false,
+        secure: false,
+        sameSite: 'lax',
       });
     } finally {
       if (prevNodeEnv !== undefined) process.env.NODE_ENV = prevNodeEnv;

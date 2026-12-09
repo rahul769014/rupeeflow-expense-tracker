@@ -14,16 +14,16 @@ export function generateCsrfToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
-function isAllowedOrigin(req, clientUrl) {
+function isAllowedOrigin(req, allowedOrigins) {
   const origin = req.get('origin');
   if (origin) {
-    return origin === clientUrl;
+    return allowedOrigins.includes(origin.replace(/\/+$/, ''));
   }
 
   const referer = req.get('referer');
   if (referer) {
     try {
-      return new URL(referer).origin === clientUrl;
+      return allowedOrigins.includes(new URL(referer).origin);
     } catch {
       return false;
     }
@@ -41,13 +41,13 @@ export function verifyCsrf(req, _res, next) {
     return next();
   }
 
-  const { clientUrl } = getEnv();
-  if (!isAllowedOrigin(req, clientUrl)) {
+  const { clientOrigins } = getEnv();
+  if (!isAllowedOrigin(req, clientOrigins)) {
     return next(new AppError('Disallowed request origin', HTTP_STATUS.FORBIDDEN));
   }
 
   const cookieToken = req.cookies?.[CSRF_COOKIE_NAME];
-  const headerToken = req.get('X-CSRF-Token');
+  const headerToken = req.get('X-CSRF-Token') || req.get('X-XSRF-Token');
 
   if (
     typeof cookieToken !== 'string' ||

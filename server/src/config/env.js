@@ -4,11 +4,16 @@
 export function getEnv() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const isProduction = nodeEnv === 'production';
-  const defaultSameSite = isProduction ? 'none' : 'lax';
-  const sameSiteRaw = (process.env.COOKIE_SAME_SITE || defaultSameSite).trim().toLowerCase();
-  const cookieSameSite = ['lax', 'strict', 'none'].includes(sameSiteRaw)
-    ? sameSiteRaw
-    : defaultSameSite;
+  const rawSameSite = (process.env.COOKIE_SAME_SITE || 'lax').trim().toLowerCase();
+  const nonProdSameSite = ['lax', 'strict', 'none'].includes(rawSameSite) ? rawSameSite : 'lax';
+  const cookieSameSite = isProduction ? 'none' : nonProdSameSite;
+
+  const rawClientUrl = process.env.CLIENT_URL?.trim() || 'http://localhost:5173';
+  const clientOrigins = rawClientUrl
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  const clientUrl = clientOrigins[0] || 'http://localhost:5173';
 
   return {
     nodeEnv,
@@ -17,7 +22,8 @@ export function getEnv() {
     mongoUri: process.env.MONGO_URI?.trim() || '',
     jwtSecret: process.env.JWT_SECRET?.trim() || '',
     jwtExpiresIn: process.env.JWT_EXPIRES_IN?.trim() || '7d',
-    clientUrl: (process.env.CLIENT_URL?.trim() || 'http://localhost:5173').replace(/\/+$/, ''),
+    clientUrl,
+    clientOrigins: clientOrigins.length > 0 ? clientOrigins : ['http://localhost:5173'],
     cookieSameSite,
   };
 }

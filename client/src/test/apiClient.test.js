@@ -130,4 +130,35 @@ describe('apiClient', () => {
     const token = await ensureCsrfToken(true);
     expect(token).toBe('fresh-token');
   });
+
+  it('caches csrfToken from JSON responses in memory for cross-origin mutations without document.cookie', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          success: true,
+          data: { user: { id: 'u1', name: 'Arjun' }, csrfToken: 'json-csrf-777' },
+        })
+      )
+      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { transaction: { id: 'tx1' } } }, 201));
+
+    await apiRequest('/auth/me');
+    await apiRequest('/transactions', {
+      method: 'POST',
+      body: { type: 'expense', amount: '100', categoryId: 'c1', date: '2026-12-09' },
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/transactions',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({
+          'X-CSRF-Token': 'json-csrf-777',
+        }),
+      })
+    );
+  });
 });

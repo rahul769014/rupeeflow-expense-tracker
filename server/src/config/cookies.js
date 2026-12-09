@@ -34,11 +34,12 @@ export function parseDurationToMs(expiresIn) {
 
 export function getAuthCookieOptions() {
   const { isProduction, cookieSameSite, jwtExpiresIn } = getEnv();
+  const sameSite = isProduction ? 'none' : cookieSameSite;
 
   return {
     httpOnly: true,
-    secure: isProduction || cookieSameSite === 'none',
-    sameSite: cookieSameSite,
+    secure: isProduction ? true : sameSite === 'none',
+    sameSite,
     path: '/',
     maxAge: parseDurationToMs(jwtExpiresIn),
   };
@@ -46,11 +47,12 @@ export function getAuthCookieOptions() {
 
 export function getCsrfCookieOptions() {
   const { isProduction, cookieSameSite, jwtExpiresIn } = getEnv();
+  const sameSite = isProduction ? 'none' : cookieSameSite;
 
   return {
     httpOnly: false,
-    secure: isProduction || cookieSameSite === 'none',
-    sameSite: cookieSameSite,
+    secure: isProduction ? true : sameSite === 'none',
+    sameSite,
     path: '/',
     maxAge: parseDurationToMs(jwtExpiresIn),
   };

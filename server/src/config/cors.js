@@ -7,10 +7,10 @@ import { getEnv } from './env.js';
 export function createCorsMiddleware() {
   return cors({
     origin(origin, callback) {
-      const { clientUrl } = getEnv();
+      const { clientOrigins } = getEnv();
 
       // Allow non-browser/same-origin requests without an Origin header (e.g. health checks, Supertest)
-      if (!origin || origin === clientUrl) {
+      if (!origin || clientOrigins.includes(origin.replace(/\/+$/, ''))) {
         return callback(null, true);
       }
 
@@ -18,6 +18,6 @@ export function createCorsMiddleware() {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-XSRF-Token'],
   });
 }

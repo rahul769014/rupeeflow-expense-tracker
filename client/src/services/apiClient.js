@@ -100,6 +100,10 @@ export async function apiRequest(path, options = {}) {
     payload = null;
   }
 
+  if (typeof payload?.data?.csrfToken === 'string' && payload.data.csrfToken.length > 0) {
+    cachedCsrfToken = payload.data.csrfToken;
+  }
+
   if (!response.ok) {
     if (
       response.status === 401 &&

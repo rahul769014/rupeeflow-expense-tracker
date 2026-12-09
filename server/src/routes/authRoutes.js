@@ -15,6 +15,7 @@ import { loginSchema, registerSchema } from '../validators/authValidator.js';
 const router = Router();
 
 router.get('/csrf-token', getCsrfToken);
+router.get('/csrf', getCsrfToken);
 router.post(
   '/register',
   authRateLimiter,

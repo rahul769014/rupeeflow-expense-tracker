@@ -102,7 +102,11 @@ async function main() {
   }).asPromise();
 
   const testEnv = { ...process.env, NODE_ENV: 'test', MONGO_URI: uri,
-    PAYMENT_TEST_MONGO_URI: uri, PAYMENT_TEST_DB_PATH: data };
+    PAYMENT_TEST_MONGO_URI: uri, PAYMENT_TEST_DB_PATH: data,
+    // The isolated suite has no .env on clean CI runners. Use a fixed synthetic
+    // secret so registration/login tests exercise signing without reading a
+    // developer or hosted credential from the parent environment.
+    JWT_SECRET: 'rupeeflow-isolated-test-secret-only-32-bytes-minimum' };
   await run(process.execPath, [path.join(root, 'server/node_modules/vitest/vitest.mjs'), 'run', '--configLoader', 'native', ...process.argv.slice(2)], { env: testEnv });
   console.log('Backend suite used temporary paymentTest replica only.');
 }

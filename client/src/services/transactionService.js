@@ -62,11 +62,29 @@ export async function updateTransactionApi(id, payload) {
  * Deletes an existing transaction owned by the user.
  * @param {string} id
  */
-export async function deleteTransactionApi(id) {
-  const response = await apiRequest(`/transactions/${encodeURIComponent(id)}`, {
+export async function deleteTransactionApi(id, revision) {
+  const query = revision === undefined ? '' : '?revision=' + encodeURIComponent(revision);
+  const response = await apiRequest(`/transactions/${encodeURIComponent(id)}${query}`, {
     method: 'DELETE',
   });
-  return response.data.deletedId;
+  return response.data;
+}
+
+export async function restoreTransactionApi(id, revision) {
+  const response = await apiRequest('/transactions/' + encodeURIComponent(id) + '/restore', {
+    method: 'POST', body: revision === undefined ? {} : { revision },
+  });
+  return response.data.transaction;
+}
+
+export async function fetchDeletedTransactionsApi(page = 1) {
+  const response = await apiRequest('/transactions/recently-deleted?page=' + page + '&limit=10');
+  return response.data;
+}
+
+export async function fetchCorrectionHistoryApi(id) {
+  const response = await apiRequest('/transactions/' + encodeURIComponent(id) + '/history');
+  return response.data.history;
 }
 
 /**

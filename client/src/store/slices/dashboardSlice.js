@@ -6,7 +6,11 @@ export const fetchDashboardData = createAsyncThunk(
   'dashboard/fetchDashboardData',
   async (params = {}, { rejectWithValue }) => {
     try {
-      return await fetchDashboardSummaryApi(params);
+      const data = await fetchDashboardSummaryApi(params);
+      if (params.month && data?.monthlySummary?.month !== params.month) {
+        return rejectWithValue('The dashboard response did not match the selected month. Please retry.');
+      }
+      return data;
     } catch (err) {
       return rejectWithValue(err?.message || 'Failed to load dashboard summary.');
     }
@@ -44,6 +48,7 @@ const initialState = {
   categoryExpenseBreakdown: [],
   recentTransactions: [],
   selectedMonth: '',
+  activeRequestId: null,
   loading: false,
   loaded: false,
   error: null,
@@ -54,16 +59,24 @@ const dashboardSlice = createSlice({
   initialState,
   reducers: {
     setDashboardMonth(state, action) {
-      state.selectedMonth = action.payload || '';
+      const month = action.payload || '';
+      if (month === state.selectedMonth) return;
+      state.selectedMonth = month;
+      state.activeRequestId = null;
+      state.loading = Boolean(month);
+      state.error = null;
     },
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchDashboardData.pending, (state) => {
+      .addCase(fetchDashboardData.pending, (state, action) => {
+        state.activeRequestId = action.meta.requestId;
         state.loading = true;
         state.error = null;
       })
       .addCase(fetchDashboardData.fulfilled, (state, action) => {
+        if (state.activeRequestId !== action.meta.requestId) return;
+        state.activeRequestId = null;
         state.loading = false;
         state.loaded = true;
         state.overall = action.payload.overall;
@@ -73,11 +86,12 @@ const dashboardSlice = createSlice({
         state.recentTransactions = action.payload.recentTransactions || [];
       })
       .addCase(fetchDashboardData.rejected, (state, action) => {
+        if (state.activeRequestId !== action.meta.requestId) return;
+        state.activeRequestId = null;
         state.loading = false;
         state.error = action.payload || 'Failed to load dashboard summary.';
       })
       .addCase(logoutUser.fulfilled, () => initialState)
-      .addCase(logoutUser.rejected, () => initialState)
       .addCase(forceSessionExpired, () => initialState);
   },
 });

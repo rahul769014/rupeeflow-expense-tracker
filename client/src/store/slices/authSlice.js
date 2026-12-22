@@ -22,6 +22,9 @@ export const fetchCurrentUser = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(extractRejectedPayload(err));
     }
+  },
+  {
+    condition: (_, { getState }) => getState().auth.authStatus !== 'checking',
   }
 );
 
@@ -175,11 +178,9 @@ const authSlice = createSlice({
         state.authStatus = 'unauthenticated';
         state.sessionExpiredMessage = null;
       })
-      .addCase(logoutUser.rejected, (state) => {
+      .addCase(logoutUser.rejected, (state, action) => {
         state.loading = false;
-        state.user = null;
-        state.isAuthenticated = false;
-        state.authStatus = 'unauthenticated';
+        state.error = action.payload?.message || 'Logout failed. Please try again.';
       })
       .addCase(updateProfile.pending, (state) => {
         state.profileLoading = true;

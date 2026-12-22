@@ -1,374 +1,196 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { logoutUser } from '../../store/slices/authSlice.js';
-import {
-  openCreateTransactionModal,
-  setMobileDrawerOpen,
-  showToast,
-} from '../../store/slices/uiSlice.js';
+import { openCreateTransactionModal, setMobileDrawerOpen, showToast } from '../../store/slices/uiSlice.js';
 import { ConfirmDialog } from '../transactions/ConfirmDialog.jsx';
 import { TransactionDetailModal } from '../transactions/TransactionDetailModal.jsx';
 import { TransactionFormModal } from '../transactions/TransactionFormModal.jsx';
 import { useSubscriptionTimer } from '../../utils/subscriptionTimer.js';
 import { BrandLogo } from './BrandLogo.jsx';
+import { NavIcon } from './NavIcon.jsx';
+import { ProfileAvatar } from '../common/ProfileAvatar.jsx';
 
 const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', mobileLabel: 'Home', icon: 'dashboard' },
-  { to: '/transactions', label: 'Transactions', mobileLabel: 'Ledger', icon: 'receipt_long' },
-  { to: '/payments', label: 'Payment History', mobileLabel: 'Payments', icon: 'payments' },
-  { to: '/settings', label: 'Settings', mobileLabel: 'Settings', icon: 'settings' },
+  { to: '/dashboard', label: 'Home', icon: 'home' },
+  { to: '/transactions', label: 'Transactions', icon: 'transactions' },
+  { to: '/reports', label: 'Spending Reports', icon: 'reports' },
+  { to: '/budgets', label: 'Budgets (Pro)', icon: 'budget' },
+  { to: '/savings-goals', label: 'Savings Goals (Pro)', icon: 'goals' },
+  { to: '/insights', label: 'AI Money Guide', icon: 'guide' },
+  { to: '/settings', label: 'My Account', icon: 'account' },
+  { to: '/payments', label: 'Payment History', icon: 'payments' },
+  ...(import.meta.env.DEV ? [{ to: '/internal-chat', label: 'Internal Chat (Dev)', icon: 'guide' }] : []),
 ];
-
+const MOBILE_ITEMS = [NAV_ITEMS[0], NAV_ITEMS[1], { ...NAV_ITEMS[2], label: 'Reports' }, { ...NAV_ITEMS[4], label: 'Goals' }];
 const PAGE_TITLES = {
-  '/dashboard': 'Dashboard',
-  '/transactions': 'Transactions',
-  '/payments': 'Payment History',
-  '/settings': 'Account Settings',
-  '/upgrade': 'Upgrade to Pro',
-  '/upgrade/checkout': 'Checkout',
+  '/dashboard': 'Home', '/transactions': 'Transactions', '/reports': 'Spending Reports', '/budgets': 'Budgets', '/savings-goals': 'Savings Goals', '/payments': 'Payment History',
+  '/insights': 'AI Money Guide', '/settings': 'My Account', '/upgrade': 'Upgrade to Pro', '/upgrade/checkout': 'Checkout',
+  '/internal-chat': 'Internal Chat (Dev)',
 };
+const linkClass = ({ isActive }) => [
+  'flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 font-label text-label-lg transition-colors duration-state-change',
+  isActive ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant hover:bg-surface-subtle hover:text-on-surface',
+].join(' ');
 
-function getInitials(name = '') {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+function NavigationLinks({ onNavigate }) {
+  return NAV_ITEMS.map(item => (
+    <NavLink key={item.to} to={item.to} className={linkClass} onClick={onNavigate}>
+      <NavIcon name={item.icon} />
+      <span>{item.label}</span>
+    </NavLink>
+  ));
 }
 
 export function AppLayout() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const user = useSelector((state) => state.auth.user);
-  const isMobileDrawerOpen = useSelector((state) => state.ui.isMobileDrawerOpen);
-
-  const pageTitle = PAGE_TITLES[location.pathname] || 'RupeeFlow';
-  const isPaymentsRoute = location.pathname === '/payments';
-  const initials = getInitials(user?.name);
+  const user = useSelector(state => state.auth.user);
+  const isMobileDrawerOpen = useSelector(state => state.ui.isMobileDrawerOpen);
+  const drawerRef = useRef(null);
+  const triggerRef = useRef(null);
   const timer = useSubscriptionTimer(user?.proExpiresAt, Boolean(user?.isPro));
-  const activeDaysLeftLabel = timer.hasExpiry
-    ? timer.shortLabel
-    : user?.daysRemaining
-      ? `${user.daysRemaining}d left`
-      : '30d left';
+  const daysLabel = timer.hasExpiry ? timer.shortLabel : user?.daysRemaining ? `${user.daysRemaining}d left` : '30d left';
+  const closeDrawer = () => dispatch(setMobileDrawerOpen(false));
 
-  useEffect(() => {
-    dispatch(setMobileDrawerOpen(false));
-  }, [location.pathname, dispatch]);
+  useEffect(() => { dispatch(setMobileDrawerOpen(false)); }, [location.pathname, dispatch]);
 
   useEffect(() => {
     if (!isMobileDrawerOpen) return undefined;
-    const handleKeyDown = (event) => {
+    const drawer = drawerRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    drawer?.querySelector('button')?.focus();
+    const onKeyDown = event => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         dispatch(setMobileDrawerOpen(false));
       }
+      if (event.key !== 'Tab' || !drawer) return;
+      const items = [...drawer.querySelectorAll('a[href], button:not([disabled])')];
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    const desktop = window.matchMedia?.('(min-width: 1024px)');
+    const onResize = () => { if (desktop?.matches) dispatch(setMobileDrawerOpen(false)); };
+    window.addEventListener('keydown', onKeyDown);
+    desktop?.addEventListener?.('change', onResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      desktop?.removeEventListener?.('change', onResize);
+      triggerRef.current?.focus();
+    };
   }, [isMobileDrawerOpen, dispatch]);
 
   const handleLogout = async () => {
-    await dispatch(logoutUser());
+    const result = await dispatch(logoutUser());
+    if (!logoutUser.fulfilled.match(result)) {
+      dispatch(showToast({ type: 'error', message: 'Logout failed. Your session may still be active. Please retry.' }));
+      return;
+    }
+    closeDrawer();
     dispatch(showToast({ type: 'info', message: 'You have been logged out.' }));
     navigate('/login', { replace: true });
   };
+  const upgradeLabel = user?.isPro ? 'RupeeFlow Pro' : user?.isProExpired ? 'Pro Expired · Renew' : 'Upgrade to Pro';
+  const accountActions = <>
+    <NavLink to="/upgrade" className={linkClass} onClick={closeDrawer}>
+      <NavIcon name="premium" /><span>{upgradeLabel}</span>
+      {user?.isPro && <span className="ml-auto text-label-sm">{daysLabel}</span>}
+    </NavLink>
+    <button type="button" onClick={handleLogout}
+      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-on-surface-variant font-label text-label-lg hover:bg-expense-container hover:text-on-expense-container">
+      <NavIcon name="logout" /> Log out
+    </button>
+  </>;
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface flex flex-col lg:flex-row">
-      {/* Desktop Fixed Left Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-surface-card border-r border-outline-variant justify-between z-20">
-        <div className="flex flex-col gap-6 p-6">
-          <Link
-            to="/dashboard"
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
-          >
-            <BrandLogo />
-          </Link>
-
-          <nav aria-label="Main navigation" className="flex flex-col gap-1.5">
-            {NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  [
-                    'flex items-center gap-3 px-3.5 py-2.5 rounded transition-colors duration-state-change ease-state-change',
-                    isActive
-                      ? 'bg-primary-container text-on-primary-container'
-                      : 'text-on-surface-variant hover:bg-surface-subtle hover:text-on-surface',
-                  ].join(' ')
-                }
-              >
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                  {item.icon}
-                </span>
-                <span className="font-label text-label-lg">{item.label}</span>
-              </NavLink>
-            ))}
-          </nav>
+    <div className="min-h-screen bg-surface text-on-surface">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-surface-card focus:p-3">Skip to content</a>
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-64 lg:flex-col bg-surface-card border-r border-outline-variant">
+        <div className="px-6 py-6 border-b border-outline-variant">
+          <Link to="/dashboard" className="inline-flex rounded-xl"><BrandLogo /></Link>
         </div>
-
-        <div className="p-6 border-t border-outline-variant flex flex-col gap-2">
-          <NavLink
-            to="/upgrade"
-            className={({ isActive }) =>
-              [
-                'w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded transition-colors duration-state-change ease-state-change',
-                isActive
-                  ? 'bg-primary-container text-on-primary-container'
-                  : 'bg-primary-container/50 text-on-primary-container hover:bg-primary-container',
-              ].join(' ')
-            }
-          >
-            <span className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                workspace_premium
-              </span>
-              <span className="font-label text-label-md">
-                {user?.isPro
-                  ? 'RupeeFlow Pro'
-                  : user?.isProExpired
-                    ? 'Pro Expired · Renew'
-                    : 'Upgrade to Pro'}
-              </span>
-            </span>
-            <span className="font-label text-label-sm tabular-nums">
-              {user?.isPro ? activeDaysLeftLabel : user?.isProExpired ? 'Renew' : '₹199'}
-            </span>
-          </NavLink>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded text-on-surface-variant hover:bg-expense-container hover:text-on-expense-container transition-colors duration-state-change ease-state-change cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-              logout
-            </span>
-            <span className="font-label text-label-lg">Logout</span>
-          </button>
-        </div>
+        <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-1 overflow-y-auto p-4">
+          <p className="px-3.5 pb-2 pt-2 font-label text-label-md text-on-surface-variant">Workspace</p>
+          <NavigationLinks />
+        </nav>
+        <div className="border-t border-outline-variant p-4 flex flex-col gap-1">{accountActions}</div>
       </aside>
 
-      {/* Mobile Slide-Out Drawer */}
       {isMobileDrawerOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div
-            aria-hidden="true"
-            onClick={() => dispatch(setMobileDrawerOpen(false))}
-            className="fixed inset-0 bg-on-surface/50"
-          />
-          <aside
-            aria-label="Mobile navigation drawer"
-            className="relative w-64 max-w-xs min-h-screen bg-surface-card border-r border-outline-variant flex flex-col justify-between p-6 z-10"
-          >
-            <div className="flex flex-col gap-6">
-              <div className="flex items-center justify-between">
-                <Link
-                  to="/dashboard"
-                  onClick={() => dispatch(setMobileDrawerOpen(false))}
-                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
-                >
-                  <BrandLogo />
-                </Link>
-                <button
-                  type="button"
-                  aria-label="Close navigation"
-                  onClick={() => dispatch(setMobileDrawerOpen(false))}
-                  className="w-8 h-8 rounded text-on-surface-variant hover:bg-surface-subtle flex items-center justify-center cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                    close
-                  </span>
-                </button>
-              </div>
-
-              <nav aria-label="Mobile drawer navigation" className="flex flex-col gap-1.5">
-                {NAV_ITEMS.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    className={({ isActive }) =>
-                      [
-                        'flex items-center gap-3 px-3.5 py-2.5 rounded transition-colors duration-state-change',
-                        isActive
-                          ? 'bg-primary-container text-on-primary-container'
-                          : 'text-on-surface-variant hover:bg-surface-subtle hover:text-on-surface',
-                      ].join(' ')
-                    }
-                  >
-                    <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                      {item.icon}
-                    </span>
-                    <span className="font-label text-label-lg">{item.label}</span>
-                  </NavLink>
-                ))}
-              </nav>
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div aria-hidden="true" className="absolute inset-0 bg-on-surface/50" onClick={closeDrawer} />
+          <div ref={drawerRef} id="mobile-navigation" role="dialog" aria-modal="true" aria-label="More navigation"
+            className="relative flex h-full w-72 max-w-[85vw] flex-col overflow-y-auto bg-surface-card p-4 shadow-xl">
+            <div className="flex items-center justify-between gap-2 border-b border-outline-variant pb-4">
+              <BrandLogo />
+              <button type="button" aria-label="Close navigation" onClick={closeDrawer}
+                className="grid h-11 w-11 place-items-center rounded-xl text-on-surface-variant hover:bg-surface-subtle"><NavIcon name="close" /></button>
             </div>
-
-            <div className="pt-4 border-t border-outline-variant flex flex-col gap-2">
-              <NavLink
-                to="/upgrade"
-                className={({ isActive }) =>
-                  [
-                    'w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded transition-colors duration-state-change',
-                    isActive
-                      ? 'bg-primary-container text-on-primary-container'
-                      : 'bg-primary-container/50 text-on-primary-container hover:bg-primary-container',
-                  ].join(' ')
-                }
-              >
-                <span className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    workspace_premium
-                  </span>
-                  <span className="font-label text-label-md">
-                    {user?.isPro
-                      ? 'RupeeFlow Pro'
-                      : user?.isProExpired
-                        ? 'Pro Expired · Renew'
-                        : 'Upgrade to Pro'}
-                  </span>
-                </span>
-                <span className="font-label text-label-sm tabular-nums">
-                  {user?.isPro ? activeDaysLeftLabel : user?.isProExpired ? 'Renew' : '₹199'}
-                </span>
-              </NavLink>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded text-on-surface-variant hover:bg-expense-container hover:text-on-expense-container cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                  logout
-                </span>
-                <span className="font-label text-label-lg">Logout</span>
+            <nav aria-label="Mobile drawer navigation" className="flex flex-col gap-1 py-4"><NavigationLinks onNavigate={closeDrawer} /></nav>
+            <div className="mt-auto border-t border-outline-variant pt-3 flex flex-col gap-1">
+              <button type="button" className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 font-label text-label-lg text-on-surface-variant hover:bg-surface-subtle"
+                onClick={() => { closeDrawer(); dispatch(openCreateTransactionModal('income')); }}>
+                <NavIcon name="plus" /> Add Income
               </button>
+              {accountActions}
             </div>
-          </aside>
+          </div>
         </div>
       )}
 
-      {/* Main Column */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
-        {/* Sticky Top Header Bar */}
-        <header className="sticky top-0 z-10 bg-surface-card border-b border-outline-variant px-3 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              aria-label="Open navigation"
-              onClick={() => dispatch(setMobileDrawerOpen(true))}
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-outline-variant text-on-surface hover:bg-surface-subtle shrink-0 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                menu
-              </span>
-            </button>
-            <h1 className="font-headline text-title-md sm:text-headline-md text-on-surface truncate">
-              {pageTitle}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {isPaymentsRoute && (
-              <Link
-                to="/upgrade"
-                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded bg-primary-container text-on-primary-container hover:opacity-90 font-label text-label-md sm:text-label-lg transition-opacity duration-state-change whitespace-nowrap"
-              >
-                <span aria-hidden="true">⚡</span>
-                <span>Renew Plan</span>
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        <header className="app-shell-header sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b border-outline-variant bg-surface-card px-4 py-3 sm:px-6 lg:px-8">
+          <h1 className="min-w-0 flex-1 break-words font-headline text-title-md leading-tight text-on-surface sm:flex-none sm:truncate sm:text-headline-md">{PAGE_TITLES[location.pathname] || 'RupeeFlow'}</h1>
+          <div className="flex shrink-0 items-center gap-2">
+            {location.pathname === '/payments' && (
+              <Link to="/upgrade" className="hidden sm:inline-flex min-h-11 items-center rounded-xl bg-primary-container px-3 font-label text-label-lg text-on-primary-container hover:bg-surface-subtle">
+                Renew Plan
               </Link>
             )}
-
-            <button
-              type="button"
-              onClick={() => dispatch(openCreateTransactionModal('income'))}
-              className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded bg-surface-card text-on-surface border border-outline-variant hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer"
-            >
-              <span
-                className="material-symbols-outlined text-title-md text-on-income-container"
-                aria-hidden="true"
-              >
-                add
-              </span>
-              <span className="font-label text-label-lg">Add Income</span>
-            </button>
-
-            <button
-              type="button"
-              aria-label="Add Expense"
-              onClick={() => dispatch(openCreateTransactionModal('expense'))}
-              className={[
-                'items-center justify-center gap-1 sm:gap-2 px-2.5 py-2 sm:px-4 sm:py-2.5 rounded bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change shadow-sm cursor-pointer',
-                isPaymentsRoute ? 'hidden sm:inline-flex' : 'inline-flex',
-              ].join(' ')}
-            >
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                add
-              </span>
-              <span className="font-label text-label-md sm:text-label-lg whitespace-nowrap">
-                <span className="hidden min-[400px]:inline">Add </span>Expense
-              </span>
-            </button>
-
-            {user?.isPro ? (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-md shrink-0 tabular-nums">
-                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                  workspace_premium
-                </span>
-                <span>Pro · {activeDaysLeftLabel}</span>
-              </span>
-            ) : user?.isProExpired ? (
-              <Link
-                to="/upgrade"
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-label text-label-md shrink-0 hover:opacity-90"
-              >
-                <span>Pro Expired · Renew</span>
+            {user?.isProExpired && (
+              <Link to="/upgrade" className="hidden sm:inline-flex rounded-full bg-primary-container px-3 py-1 font-label text-label-md text-on-primary-container">
+                Pro Expired · Renew
               </Link>
-            ) : null}
-
-            <Link
-              to="/settings"
-              aria-label="Account settings"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-primary-container text-on-primary-container border border-outline-variant flex items-center justify-center font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-            >
-              {initials}
+            )}
+            <button type="button" onClick={() => dispatch(openCreateTransactionModal('income'))}
+              className="hidden sm:inline-flex min-h-11 items-center gap-2 rounded-xl border border-outline-variant bg-surface-card px-3 font-label text-label-lg text-on-surface hover:bg-surface-subtle">
+              <NavIcon name="plus" /> Add Income
+            </button>
+            <button type="button" onClick={() => dispatch(openCreateTransactionModal('expense'))}
+              aria-label="Add Expense" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-3 font-label text-label-lg text-on-primary shadow-sm hover:bg-primary-hover">
+              <NavIcon name="plus" /><span className="hidden sm:inline">Add Expense</span>
+            </button>
+            <Link to="/settings" aria-label="Account settings" className="rounded-full">
+              <ProfileAvatar user={user} />
             </Link>
           </div>
         </header>
-
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main id="main-content" tabIndex={-1} className="app-shell-main mx-auto w-full max-w-7xl flex-1 p-4 pb-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] sm:p-6 sm:pb-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] lg:p-8 lg:pb-8">
           <Outlet />
         </main>
       </div>
 
-      {/* Global Transaction Modals */}
-      <TransactionFormModal />
-      <TransactionDetailModal />
-      <ConfirmDialog />
-
-      {/* Fixed Mobile Bottom Navigation */}
-      <nav
-        aria-label="Mobile bottom navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface-card border-t border-outline-variant px-2 py-2 grid grid-cols-4 gap-1"
-      >
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              [
-                'flex flex-col items-center justify-center gap-0.5 py-1 rounded transition-colors duration-state-change',
-                isActive ? 'text-primary' : 'text-on-surface-variant',
-              ].join(' ')
-            }
-          >
-            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-              {item.icon}
-            </span>
-            <span className="font-label text-label-sm">{item.mobileLabel}</span>
+      <TransactionFormModal /><TransactionDetailModal /><ConfirmDialog />
+      <nav aria-label="Mobile bottom navigation"
+        className="app-shell-mobile-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-1 border-t border-outline-variant bg-surface-card px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
+        {MOBILE_ITEMS.map(item => (
+          <NavLink key={item.to} to={item.to}
+            aria-label={item.label === 'Reports' ? 'Spending Reports' : item.label === 'Goals' ? 'Savings Goals' : item.label}
+            className={({ isActive }) => `flex min-w-0 min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-0.5 font-label text-[clamp(0.5625rem,2.8vw,0.75rem)] leading-tight ${isActive ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant hover:bg-surface-subtle'}`}>
+            <NavIcon name={item.icon} /><span>{item.label === 'My Account' ? 'Account' : item.label}</span>
           </NavLink>
         ))}
+        <button ref={triggerRef} type="button" aria-label="More navigation" aria-expanded={isMobileDrawerOpen}
+          aria-controls={isMobileDrawerOpen ? 'mobile-navigation' : undefined} onClick={() => dispatch(setMobileDrawerOpen(true))}
+          className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl font-label text-label-sm text-on-surface-variant hover:bg-surface-subtle">
+          <NavIcon name="more" /><span>More</span>
+        </button>
       </nav>
     </div>
   );

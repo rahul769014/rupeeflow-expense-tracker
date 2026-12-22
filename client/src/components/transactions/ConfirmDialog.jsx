@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { deleteTransaction } from '../../store/slices/transactionSlice.js';
+import { deleteTransaction, restoreTransaction } from '../../store/slices/transactionSlice.js';
 import { closeDeleteConfirm, showToast } from '../../store/slices/uiSlice.js';
 import { formatInrFromPaise } from '../../utils/formatCurrency.js';
 import { formatDisplayDate } from '../../utils/formatDate.js';
@@ -9,7 +10,12 @@ import { Modal } from '../common/Modal.jsx';
 export function ConfirmDialog() {
   const dispatch = useDispatch();
   const tx = useSelector((state) => state.ui.deleteConfirmTransaction);
-  const { mutating, deletingId } = useSelector((state) => state.transactions);
+  const { mutating, deletingId, lastRestoredId } = useSelector((state) => state.transactions);
+  const [undo, setUndo] = useState(null);
+  const [restoring, setRestoring] = useState(false);
+  useEffect(() => {
+    if (undo?.id === lastRestoredId) setUndo(null);
+  }, [undo, lastRestoredId]);
 
   const isDeleting = mutating && deletingId === tx?.id;
 
@@ -20,9 +26,10 @@ export function ConfirmDialog() {
 
   const handleConfirmDelete = async () => {
     if (!tx?.id) return;
-    const result = await dispatch(deleteTransaction(tx.id));
+    const result = await dispatch(deleteTransaction({ id: tx.id, revision: tx.revision ?? 0 }));
     if (deleteTransaction.fulfilled.match(result)) {
-      dispatch(showToast({ type: 'success', message: 'Transaction deleted successfully.' }));
+      setUndo({ id: tx.id, revision: result.payload.revision });
+      dispatch(showToast({ type: 'success', message: 'Moved to Recently Deleted.' }));
       dispatch(closeDeleteConfirm());
     } else {
       dispatch(
@@ -34,11 +41,29 @@ export function ConfirmDialog() {
     }
   };
 
-  if (!tx) return null;
+  const handleUndo = async () => {
+    if (!undo || restoring) return;
+    setRestoring(true);
+    const result = await dispatch(restoreTransaction(undo));
+    setRestoring(false);
+    if (restoreTransaction.fulfilled.match(result)) {
+      setUndo(null);
+      dispatch(showToast({ type: 'success', message: 'Transaction restored.' }));
+    } else {
+      dispatch(showToast({ type: 'error', message: result.payload?.message || 'Could not restore transaction.' }));
+    }
+  };
 
-  const displayTitle = tx.title?.trim() || tx.category?.name || 'this transaction';
+  const displayTitle = tx?.title?.trim() || tx?.category?.name || 'this transaction';
 
   return (
+    <>
+    {undo && <div role="status" className="fixed bottom-20 right-4 z-30 flex flex-wrap items-center gap-3 rounded-xl border border-outline-variant bg-surface-card p-3 shadow-card sm:bottom-4">
+      <span>Transaction moved to Recently Deleted.</span>
+      <Button variant="secondary" onClick={handleUndo} loading={restoring}>Undo</Button>
+      <button type="button" aria-label="Dismiss undo notice" onClick={() => setUndo(null)} className="min-h-11 px-2 text-primary">Dismiss</button>
+    </div>}
+    {tx && (
     <Modal
       isOpen={Boolean(tx)}
       onClose={handleClose}
@@ -70,10 +95,12 @@ export function ConfirmDialog() {
             {formatInrFromPaise(tx.amountPaise, { type: tx.type })} · {formatDisplayDate(tx.date)}
           </p>
           <p className="font-body text-body-sm text-on-surface-variant">
-            This action cannot be undone and will immediately recalculate your balance.
+            {tx.type === 'income' ? 'Your balance will decrease by this amount.' : 'Your balance will increase by this amount.'}
+            {' '}You can undo or restore it from Recently Deleted for 30 days.
           </p>
         </div>
       </div>
-    </Modal>
+    </Modal>)}
+    </>
   );
 }

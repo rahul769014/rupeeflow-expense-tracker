@@ -2,6 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  body { @apply bg-surface text-on-surface font-body; }
+  :focus-visible { outline: 2px solid #6D28D9; outline-offset: 3px; }
+  html { scroll-padding-top: 5.5rem; scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 1023px) and (max-height: 640px) {
+  html { scroll-padding-top: 4rem; scroll-padding-bottom: calc(3.25rem + env(safe-area-inset-bottom)); }
+  .app-shell-header { min-height: 56px !important; padding-top: 0.375rem !important; padding-bottom: 0.375rem !important; }
+  .app-shell-mobile-nav { padding-top: 0.25rem !important; padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important; }
+  .app-shell-mobile-nav > a,
+  .app-shell-mobile-nav > button { min-height: 2.5rem !important; gap: 0.125rem !important; }
+  .app-shell-main { padding-bottom: calc(3rem + max(0.25rem, env(safe-area-inset-bottom))) !important; }
+}
+
+@layer components {
+  @media (min-width: 1024px) {
+    .auth-visual-image {
+      background-image: url('./assets/screen.jpeg');
+      background-position: center;
+      background-size: cover;
+    }
+  }
+
+  select:not([multiple]) {
+    appearance: none;
+    min-width: 6.5rem;
+
+    padding-right: 2.5rem !important;
+    background-image: url(data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22m5%207.5%205%205%205-5%22%20stroke%3D%22%235B21B6%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E);
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+  }
+}
+
+
 .material-symbols-outlined {
   display: inline-block;
   width: 1em;
@@ -12,4 +49,74 @@
   white-space: nowrap;
   direction: ltr;
   vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .fixed:has(#payment-receipt-print) {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  .fixed:has(#payment-receipt-print) > div {
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .fixed:has(#payment-receipt-print) > div > header,
+  .fixed:has(#payment-receipt-print) > div > footer {
+    display: none !important;
+  }
+
+  #payment-receipt-print,
+  #payment-receipt-print * {
+    visibility: visible !important;
+  }
+
+  #payment-receipt-print {
+    position: static !important;
+    display: flex !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    color: #17151f !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid-page !important;
+  }
+
+  .payment-receipt-no-print {
+    display: none !important;
+  }
 }

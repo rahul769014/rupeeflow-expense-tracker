@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../components/common/Button.jsx';
 import { InputField } from '../components/common/InputField.jsx';
+import { PasswordInput } from '../components/common/PasswordInput.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
 import { AuthShell } from '../components/layout/AuthShell.jsx';
 import { clearAuthError, registerUser } from '../store/slices/authSlice.js';
@@ -19,8 +20,6 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [localErrors, setLocalErrors] = useState({});
 
   useEffect(() => {
@@ -108,10 +107,9 @@ export function RegisterPage() {
             }}
           />
 
-          <InputField
+          <PasswordInput
             label="Password"
             name="password"
-            type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
             placeholder="Min 8 chars with letters & numbers"
             value={password}
@@ -120,24 +118,11 @@ export function RegisterPage() {
               setPassword(e.target.value);
               if (localErrors.password) setLocalErrors((prev) => ({ ...prev, password: '' }));
             }}
-            rightElement={
-              <button
-                type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle transition-colors duration-state-change cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                  {showPassword ? 'visibility_off' : 'visibility'}
-                </span>
-              </button>
-            }
           />
 
-          <InputField
+          <PasswordInput
             label="Confirm Password"
             name="confirmPassword"
-            type={showConfirmPassword ? 'text' : 'password'}
             autoComplete="new-password"
             placeholder="Re-enter your password"
             value={confirmPassword}
@@ -148,18 +133,6 @@ export function RegisterPage() {
                 setLocalErrors((prev) => ({ ...prev, confirmPassword: '' }));
               }
             }}
-            rightElement={
-              <button
-                type="button"
-                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                className="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle transition-colors duration-state-change cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                  {showConfirmPassword ? 'visibility_off' : 'visibility'}
-                </span>
-              </button>
-            }
           />
 
           <Button type="submit" fullWidth size="lg" loading={loading} className="mt-2">

@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/common/Button.jsx';
 import { Card } from '../components/common/Card.jsx';
 import { InputField } from '../components/common/InputField.jsx';
+import { PasswordInput } from '../components/common/PasswordInput.jsx';
+import { ProfilePhotoEditor } from '../components/common/ProfilePhotoEditor.jsx';
 import { Modal } from '../components/common/Modal.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
 import { PaymentHistoryCard } from '../components/payments/PaymentHistoryCard.jsx';
@@ -24,7 +26,7 @@ import { downloadTransactionsCsv } from '../utils/exportCsv.js';
 import { formatDisplayDate } from '../utils/formatDate.js';
 import { useSubscriptionTimer } from '../utils/subscriptionTimer.js';
 
-const DEMO_EMAIL = 'demo@rupeeflow.app';
+
 
 const SETTINGS_SECTIONS = [
   { id: 'settings-profile', label: 'Profile & Security', icon: 'person' },
@@ -60,7 +62,7 @@ export function SettingsPage() {
   const [resetInput, setResetInput] = useState('');
   const [resetError, setResetError] = useState('');
 
-  const isDemoUser = user?.email === DEMO_EMAIL;
+  const isDemoUser = Boolean(user?.isDemoSession);
   const isPro = Boolean(user?.isPro);
   const isProExpired = Boolean(user?.isProExpired);
   const timer = useSubscriptionTimer(user?.proExpiresAt, isPro);
@@ -205,7 +207,7 @@ export function SettingsPage() {
       dispatch(
         showToast({
           type: 'success',
-          message: 'All transactions have been permanently cleared.',
+          message: 'All active transactions moved to Recently Deleted.',
         })
       );
       setIsResetModalOpen(false);
@@ -216,7 +218,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 max-w-4xl">
+    <div className="flex max-w-6xl flex-col gap-6">
       {/* Page Overview + Section Navigation */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -275,8 +277,10 @@ export function SettingsPage() {
         </nav>
       </div>
 
+      <ProfilePhotoEditor user={user} />
+
       {/* 1. Profile & Security */}
-      <section id="settings-profile" aria-label="Profile and Security" className="flex flex-col gap-4">
+      <section id="settings-profile" aria-label="Profile and Security" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Card>
           <div className="flex flex-col gap-5">
             <div>
@@ -289,10 +293,12 @@ export function SettingsPage() {
             <StatusBanner variant={profileStatus?.variant} message={profileStatus?.message} />
 
             <form className="flex flex-col gap-4" onSubmit={handleProfileSubmit} noValidate>
+              <fieldset disabled={isDemoUser} className="flex min-w-0 flex-col gap-4">
               <InputField
                 label="Full Name"
                 name="profileName"
                 type="text"
+                disabled={isDemoUser}
                 value={name}
                 error={nameError}
                 onChange={(e) => {
@@ -305,7 +311,7 @@ export function SettingsPage() {
                 label="Email Address"
                 name="profileEmail"
                 type="email"
-                value={user?.email || ''}
+                value={isDemoUser ? 'Demo account' : user?.email || ''}
                 disabled
               />
 
@@ -313,10 +319,11 @@ export function SettingsPage() {
                 <span className="font-body text-body-sm text-on-surface-variant">
                   Default Currency: <strong className="text-on-surface">INR (₹)</strong>
                 </span>
-                <Button type="submit" loading={profileLoading}>
+                <Button type="submit" loading={profileLoading} disabled={isDemoUser}>
                   {profileLoading ? 'Saving...' : 'Save Changes'}
                 </Button>
               </div>
+              </fieldset>
             </form>
           </div>
         </Card>
@@ -333,10 +340,11 @@ export function SettingsPage() {
             <StatusBanner variant={passwordStatus?.variant} message={passwordStatus?.message} />
 
             <form className="flex flex-col gap-4" onSubmit={handlePasswordSubmit} noValidate>
-              <InputField
+              <fieldset disabled={isDemoUser} className="flex min-w-0 flex-col gap-4">
+              <PasswordInput
                 label="Current Password"
                 name="currentPassword"
-                type="password"
+                disabled={isDemoUser}
                 autoComplete="current-password"
                 value={currentPassword}
                 error={passwordErrors.currentPassword}
@@ -348,10 +356,10 @@ export function SettingsPage() {
                 }}
               />
 
-              <InputField
+              <PasswordInput
                 label="New Password"
                 name="newPassword"
-                type="password"
+                disabled={isDemoUser}
                 autoComplete="new-password"
                 value={newPassword}
                 error={passwordErrors.newPassword}
@@ -363,10 +371,10 @@ export function SettingsPage() {
                 }}
               />
 
-              <InputField
+              <PasswordInput
                 label="Confirm New Password"
                 name="confirmNewPassword"
-                type="password"
+                disabled={isDemoUser}
                 autoComplete="new-password"
                 value={confirmNewPassword}
                 error={passwordErrors.confirmNewPassword}
@@ -379,10 +387,11 @@ export function SettingsPage() {
               />
 
               <div className="flex justify-end pt-2">
-                <Button type="submit" loading={passwordLoading}>
+                <Button type="submit" loading={passwordLoading} disabled={isDemoUser}>
                   {passwordLoading ? 'Updating...' : 'Update Password'}
                 </Button>
               </div>
+              </fieldset>
             </form>
           </div>
         </Card>
@@ -512,8 +521,8 @@ export function SettingsPage() {
               <h3 className="font-headline text-title-lg text-on-expense-container">Danger Zone</h3>
               <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
                 {isDemoUser
-                  ? 'Clear All Transactions is disabled for the shared demo account. Log out to reset demo data.'
-                  : 'Permanently delete all your income and expense entries. This action cannot be undone.'}
+                  ? 'Clear All Transactions is disabled for demo accounts. Sign in again for a fresh demo.'
+                  : 'Move all active income and expense entries to Recently Deleted for 30 days.'}
               </p>
             </div>
 
@@ -558,7 +567,7 @@ export function SettingsPage() {
         >
           <StatusBanner variant="error" message={resetError} />
           <p className="font-body text-body-md text-on-surface">
-            This will permanently delete every transaction in your RupeeFlow ledger and reset your
+            This will move all active transactions to Recently Deleted for 30 days and reset your
             dashboard totals to ₹0.
           </p>
           <InputField

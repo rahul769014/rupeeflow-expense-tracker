@@ -1,7 +1,9 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { forceSessionExpired, logoutUser } from './authSlice.js';
 
 const initialState = {
   isMobileDrawerOpen: false,
+  amountsVisible: true,
   isServerWaking: false,
   toast: null, // { id, type: 'success' | 'error' | 'info', message }
   transactionModal: {
@@ -18,6 +20,9 @@ const uiSlice = createSlice({
   name: 'ui',
   initialState,
   reducers: {
+    setAmountsVisible(state, action) {
+      state.amountsVisible = Boolean(action.payload);
+    },
     setMobileDrawerOpen(state, action) {
       state.isMobileDrawerOpen = Boolean(action.payload);
     },
@@ -75,9 +80,14 @@ const uiSlice = createSlice({
       state.deleteConfirmTransaction = null;
     },
   },
+  extraReducers: (builder) => {
+    builder.addCase(logoutUser.fulfilled, (state) => { state.amountsVisible = true; });
+    builder.addCase(forceSessionExpired, (state) => { state.amountsVisible = true; });
+  },
 });
 
 export const {
+  setAmountsVisible,
   setMobileDrawerOpen,
   toggleMobileDrawer,
   setServerWaking,

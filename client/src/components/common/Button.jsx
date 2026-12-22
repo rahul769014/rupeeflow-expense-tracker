@@ -4,12 +4,12 @@ const VARIANT_CLASSES = {
   secondary:
     'bg-surface-card text-on-surface border border-outline-variant hover:bg-surface-subtle',
   danger:
-    'bg-expense-container text-on-expense-container border border-expense/30 hover:bg-expense hover:text-on-primary',
+    'bg-expense-container text-on-expense-container border border-expense/30 hover:bg-on-expense-container hover:text-on-primary',
 };
 
 const SIZE_CLASSES = {
   sm: 'px-3 py-1.5 text-label-md',
-  md: 'px-4 py-2.5 text-label-lg',
+  md: 'min-h-11 px-4 py-2.5 text-label-lg',
   lg: 'px-5 py-3 text-label-lg',
 };
 
@@ -31,7 +31,7 @@ export function Button({
       type={type}
       disabled={isDisabled}
       className={[
-        'inline-flex items-center justify-center gap-2 rounded font-label transition-colors duration-state-change ease-state-change',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-label transition-colors duration-state-change ease-state-change',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
         isDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer',
         fullWidth ? 'w-full' : '',

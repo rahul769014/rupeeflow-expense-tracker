@@ -1,3 +1,4 @@
+import { HiddenChart } from './MoneyAmount.jsx';
 import {
   formatCompactInrFromPaise,
   formatInrFromPaise,
@@ -20,7 +21,12 @@ function computeChartCeilingPaise(series) {
   return Math.max(400, stepRupees * 4) * 100;
 }
 
-export function MonthlyCashFlowChart({ data = [], loading }) {
+export function MonthlyCashFlowChart({ data = [], loading, amountsVisible = true }) {
+  if (!amountsVisible) return (
+    <section aria-label="Monthly Cash Flow" className="rounded-2xl border border-outline-variant bg-surface-card p-4 shadow-card sm:p-6">
+      <h2 className="mb-3 font-headline text-title-lg text-on-surface">Monthly Cash Flow</h2><HiddenChart />
+    </section>
+  );
   const ceilingPaise = computeChartCeilingPaise(data);
   const hasAnyData = data.length > 0 && ceilingPaise > 0;
 

@@ -24,13 +24,15 @@
   - `User.js` → `users` collection
   - `Category.js` → `categories` collection
   - `Transaction.js` → `transactions` collection
+  - `MoneyGuideConversation.js` → `moneyGuideConversations` collection (approved persistent internal chat history; see Section 2.2)
+  - `Budget.js` → `budgets` collection (approved Phase 4D.1 monthly category limits; see Section 2.5)
 - **Access Boundary:** Only the backend **Service layer** (`server/src/services/`) imports and queries Mongoose models. Routes, controllers, and the React frontend never access MongoDB directly.
 
 ---
 
 ## 2. Collections and Fields (MVP)
 
-Only **3 collections** are required for the MVP. Income and expense records share a unified `transactions` collection distinguished by `type`, eliminating duplicate schemas and enabling single-query history pagination and Dashboard aggregations.
+The core MVP uses `users`, `categories`, and `transactions`. Approved post-MVP features may add scoped collections documented here; income and expense records continue to share the unified `transactions` collection.
 
 ### 2.1 `users` Collection
 Stores registered user accounts for authentication, profile display, and per-user data ownership.
@@ -43,6 +45,8 @@ Stores registered user accounts for authentication, profile display, and per-use
 | `passwordHash` | `String` | Yes | — | Non-empty bcrypt hash string; `select: false` (never returned by default queries) | Securely hashed password (never stored in plain text). |
 | `createdAt` | `Date` | Yes (Auto) | `timestamps: true` | Auto-managed by Mongoose | Audit timestamp for account creation. |
 | `updatedAt` | `Date` | Yes (Auto) | `timestamps: true` | Auto-managed by Mongoose | Audit timestamp for last profile/password update. |
+| `moneyGuideConversationCount` | `Number` | No | `0` | Internal atomic counter, max 40; excluded from normal DTOs | Reserves per-account conversation capacity. |
+| `moneyGuideConversationBytes` | `Number` | No | `0` | Internal logical payload byte counter, max 1 MiB; excluded from normal DTOs | Atomically accounts conversation messages and bounded continuation context. |
 
 ---
 
@@ -102,6 +106,56 @@ Stores all user-recorded income and expense transactions in INR (`₹` stored as
 
 ---
 
+### 2.4 `moneyGuideConversations` Collection (Phase 3F.10)
+
+Stores the authenticated account's saved internal Money Guide transcript. `userId` is immutable and required on every read, resume, append, and deletion. Documents contain a fixed scenario ID, short server-generated topic title, bounded transcript, bounded canonical follow-up context, and optimistic `turnCount`. The model limits each transcript to 40 messages / 32 KiB; service limits each user to 40 conversations / 1 MiB, with 20-item cursor pages. User counters are reserved/released in the same MongoDB transaction as create, append and delete. Deletion is hard deletion; no upsert or client-supplied owner is accepted. Demo documents have `expiresAt` equal to `demoExpiresAt`, with both TTL expiry and explicit expired-demo cleanup. Provider dispatch rules are unchanged: only approved developer-authored prompts can enter the existing internal gated path; free text stays local rule-based and PII-pattern matches are replaced by a privacy notice in the saved transcript.
+
+### 2.5 `budgets` Collection (Phase 4D.1)
+
+Stores a user's monthly limit for one expense category. One document is unique per owner, UTC month and category. There is no stored spending balance: `spentPaise`, `remainingPaise`, percentage and warning are calculated from the current active transaction ledger when budgets are read. User ownership is immutable and server-derived. Budget documents are retained when Pro expires and become readable again if the user later has active Pro. Deleting a budget never modifies a transaction.
+
+| Field | Type | Required | Constraints | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `userId` | ObjectId (`User`) | Yes | Immutable; from verified session | Owner scope. |
+| `categoryId` | ObjectId (`Category`) | Yes | Existing accessible expense category | Budget category. |
+| `periodStart` | Date | Yes | UTC first day of month, 00:00:00.000 | Canonical month identity; current and past months allowed. |
+| `limitPaise` | Number | Yes | Positive safe integer; at most `100000000000` paise | Monthly limit in exact integer paise. |
+| `createdAt`, `updatedAt` | Date | Yes | Mongoose timestamps | Audit metadata. |
+
+Budget usage reads `transactions` matching the same `userId`, `categoryId`, expense type and `[periodStart, nextMonthStart)` date range, with `deletedAt: null` and `date <= request time`. Thus future-dated transactions are excluded. Corrections, deletion and restore affect the next aggregate without counters or backfills. See API.md for route contract and Pro authorization.
+
+### 2.6 `savingsGoals` Collection (Phase 4E.1)
+
+Stores user-authored Pro savings targets. `targetPaise` is the goal target; contributed/remaining totals and completion are derived from `savingsGoalContributions` at read time. No stored contribution total, transaction link, bank account, transfer, income or expense is implied. Contributions are self-reported progress only and never affect the transaction ledger, dashboard, Money Left, budgets or reports. Goal and contribution records are retained across Pro expiry and are permanently removed only through the owner-scoped goal deletion transaction.
+
+| Field | Type | Required | Constraints | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `userId` | ObjectId (`User`) | Yes | Immutable; from verified session | Ownership. |
+| `slot` | Number | Yes | Integer 0–19; immutable | Unique per owner; atomically caps concurrent goal creation at 20. |
+| `title` | String | Yes | Trimmed, 1–80 characters | Goal label. |
+| `targetPaise` | Number | Yes | Positive safe integer; at most `100000000000` | Exact integer-paise target. |
+| `targetDate` | Date or null | Yes | UTC date-only instant; past dates allowed | Optional target calendar date. |
+| `revision` | Number | Yes | Non-negative integer | Optimistic goal update/delete version; incremented on any contribution mutation to serialize against cascade deletion. |
+| `idempotencyKeys` | String array | Yes | Private; up to 500 UUIDs; excluded from queries/DTOs by default | Retains keys for removed contributions so delayed retries cannot recreate them; contributes to the atomic per-goal submission cap. |
+| `createdAt`, `updatedAt` | Date | Yes | Mongoose timestamps | Audit metadata. |
+
+`SavingsGoalContribution` stores one self-reported contribution per document:
+
+| Field | Type | Required | Constraints | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `userId` | ObjectId (`User`) | Yes | Immutable; session-derived | Owner scope. |
+| `goalId` | ObjectId (`SavingsGoal`) | Yes | Immutable; owner-validated | Parent goal. |
+| `slot` | Number | Yes | Integer 0–499; immutable | Atomic maximum of 500 live contributions per goal. |
+| `amountPaise` | Number | Yes | Positive safe integer; at most `100000000000` | Exact self-reported progress amount. |
+| `contributionDate` | Date | Yes | UTC midnight; past/today only | User-reported allocation date; defaults to server UTC today. |
+| `note` | String | No | Trimmed; maximum 160 characters | Optional user context. |
+| `idempotencyKey` | String | Yes | UUID; immutable, never logged | Deduplicates contribution requests per owner/goal. |
+| `idempotencyPayloadHash` | String | Yes | Immutable SHA-256 of normalized initial amount/date/note; never returned/logged | Detects conflicting idempotency-key reuse, including after contribution correction. |
+| `revision` | Number | Yes | Non-negative integer | Optimistic correction/deletion concurrency. |
+| `createdAt`, `updatedAt` | Date | Yes | Mongoose timestamps | Audit metadata. |
+
+Completion is derived as `sum(amountPaise) >= targetPaise`; the displayed progress bar is capped at 100%, while the exact total and over-target amount remain available to the authorized user. Amount totals are aggregated using bounded integer-paise records (max 500 per goal). Goal limits are enforced with unique slot assignment rather than a denormalized monetary total. Goal deletion and contribution cascade deletion require a MongoDB transaction; unsupported deployment topology must fail closed. See API.md Section 4.9.
+
 ## 3. Relationships
 
 > [!NOTE]
@@ -112,8 +166,13 @@ flowchart LR
     U["users (_id, name, email, passwordHash)"]
     C["categories (_id, name, slug, type, isDefault, userId)"]
     T["transactions (_id, userId, type, title, amountPaise, categoryId, date, paymentMethod, note)"]
+    G["savingsGoals (_id, userId, targetPaise, targetDate)"]
+    S["savingsGoalContributions (_id, userId, goalId, amountPaise, contributionDate)"]
 
     U -->|"1 : N via transactions.userId (ObjectId)"| T
+    U -->|"1 : N via savingsGoals.userId (ObjectId)"| G
+    U -->|"1 : N via savingsGoalContributions.userId (ObjectId)"| S
+    G -->|"1 : N via savingsGoalContributions.goalId (ObjectId)"| S
     C -->|"1 : N via transactions.categoryId (ObjectId)"| T
     U -.->|"1 : N via categories.userId (null for MVP defaults; Phase 2 custom)"| C
 ```
@@ -176,7 +235,27 @@ Every index below maps directly to a concrete MVP query or uniqueness rule.
 | `{ userId: 1, type: 1, date: -1 }` | Compound | — | Filtering `/transactions` by `income` or `expense` sorted by date, and Dashboard 6-month Cash Flow aggregation grouped by `(type, month)`. |
 | `{ userId: 1, categoryId: 1, date: -1 }` | Compound | — | Filtering `/transactions` by specific category sorted by date, and Dashboard Category Expense Breakdown `$group` pipeline. |
 | `{ userId: 1, paymentMethod: 1, date: -1 }` | Compound | `partialFilterExpression: { paymentMethod: { $exists: true } }` | Optimizes filtering by `Cash` or `Digital / UPI` on `/transactions` while keeping index size minimal for entries without a payment method. |
-| `{ userId: 1, amountPaise: -1 }` | Compound | — | Supports sorting Transaction History by amount (highest/lowest) scoped to the authenticated user. |
+| `{ userId: 1, amountPaise: -1, _id: -1 }` | Compound, partial | `{ deletedAt: null }` | Supports active Transaction History amount-descending sort and its stable `_id: -1` tie-break without a blocking sort. Limits entries to active transactions. Evidence at 10,000 synthetic rows is in Report 72. Amount-ascending retains the existing `_id: -1` tie order and may use a blocking tie sort; a second index was not added without evidence that its storage/write cost is warranted. |
+
+### 5.4 `budgets` Indexes
+
+| Index | Type | Options | Query / Purpose Improved |
+| :--- | :--- | :--- | :--- |
+| `{ userId: 1, periodStart: 1, categoryId: 1 }` | Compound | `unique: true` | Prevents duplicate limits for an owner/category/month and supports owner/month listing via the index prefix. |
+
+Budget spending aggregation reuses `{ userId: 1, categoryId: 1, date: -1 }` on `transactions`; `type` and `deletedAt` are residual predicates after owner/category/date bound selection. Do not add a duplicate list index or change transaction indexes without explain-based evidence on representative isolated data.
+
+### 5.5 Savings Goal Indexes (Phase 4E.1)
+
+| Collection | Index | Type/options | Query / purpose |
+| :--- | :--- | :--- | :--- |
+| `savingsGoals` | `{ userId: 1, slot: 1 }` | Unique compound | Atomically limits each owner to 20 goals. |
+| `savingsGoals` | `{ userId: 1, _id: -1 }` | Compound | Owner-scoped newest-first cursor listing. |
+| `savingsGoalContributions` | `{ userId: 1, goalId: 1, slot: 1 }` | Unique compound | Atomically limits each goal to 500 contributions and scopes goal cleanup. |
+| `savingsGoalContributions` | `{ userId: 1, goalId: 1, idempotencyKey: 1 }` | Unique compound | Prevents duplicate submission per owner/goal; conflicting payload reuse returns 409. |
+| `savingsGoalContributions` | `{ userId: 1, goalId: 1, _id: -1 }` | Compound | Owner/goal-scoped history pagination and contribution aggregation. |
+
+Unique slot indexes are the authority for concurrent active-record limit enforcement. The goal's bounded private `idempotencyKeys` list caps total distinct contribution submissions at 500 and retains removed keys so retries cannot recreate removed records. Contribution mutations increment the owned goal's revision in a transaction; goal edits/deletes use that revision to reject stale writes. Goal deletion and cascade removal use a multi-document transaction so an in-flight contribution cannot leave an orphan. The contribution-history index also covers the goal-scoped aggregation prefix. Validate index selection using isolated `explain('executionStats')` before adding other indexes.
 
 *(Keyword Search Note: Searching `title`/`note` uses a case-insensitive regex scoped after `userId`—efficient for personal finance volumes per user without requiring an extra Atlas/text index in MVP.)*
 
@@ -251,8 +330,9 @@ Practical, zero-cost-friendly considerations for a portfolio MERN project:
 | Scope Tier | Collections Included | Notes |
 | :--- | :--- | :--- |
 | **Core MVP** | `users`, `categories` (14 seeded defaults), `transactions` (unified income + expense, integer `amountPaise`, optional `paymentMethod`) | Directly supports Auth, Dashboard KPIs + 2 charts, unified `/transactions` CRUD + search/filter/sort/pagination, and `/settings`. |
-| **Post-Core-MVP (Implemented)** | • **Razorpay Test Mode (`payments` + `users.isPro` / `proUpgradedAt` / `proExpiresAt`):** `payments` (`userId`, `razorpayOrderId`, `razorpayPaymentId`, `razorpaySignature` (`select: false`), `amount`, `currency`, `receipt`, `status`) | Supports renewable 30-day ₹199 RupeeFlow Pro subscription with HMAC-SHA256 verification. |
-| **Phase 2 (Deferred)** | • **Phase 2 Budgets:** `budgets` (`userId`, `categoryId`, limitPaise, month, year)<br>• **Phase 2 Custom Categories:** Uses existing `categories.userId` field (no new collection needed) | Excluded from current codebase; no recurring subscription billing collections exist. |
+| **Post-Core-MVP (Implemented)** | • **Razorpay Test Mode (`payments` + membership fields)**<br>• **Phase 3F.10 Money Guide history (`moneyGuideConversations`)**<br>• **Phase 4D.1 Category budgets (`budgets`)** | Razorpay supports one-time ₹199 manually renewed 30-day Pro with atomic/idempotent fulfillment. Budgets store monthly expense-category limits only; spending is derived from active transactions, Pro-gated server-side and retained through membership expiry. |
+| **Phase 4E.1 (Backend only)** | • Savings Goals (`savingsGoals`, `savingsGoalContributions`) | Pro-gated goal and contribution APIs are implemented; progress is derived in integer paise and contributions never modify the transaction ledger. Frontend UI is not included in Phase 4E.1. |
+| **Deferred** | • Custom categories (uses existing `categories.userId` field) | Not implemented or approved by this phase. |
 
 ---
 
@@ -265,5 +345,35 @@ All prior database ambiguities from `ARCHITECTURE.md` have been resolved by stak
 4. **Categories:** Seeded `categories` collection with the **14 `PRD.md` default categories**; custom categories deferred to Phase 2.
 5. **Auth Model:** `users` stores `name`, `email`, `passwordHash`, `isPro`, and `proUpgradedAt` (no Google OAuth or Guest accounts).
 6. **Unified Ledger:** Single `transactions` collection and unified `/transactions` UI (no separate `/income` or `/expenses` pages/collections).
-7. **Post-Core-MVP Razorpay Test Mode:** Added `payments` collection and `users.isPro` / `users.proUpgradedAt` for the one-time ₹199 Test Mode upgrade; recurring subscriptions and `budgets` remain excluded.
+7. **Post-Core-MVP Razorpay Test Mode, budgets, and Savings Goals:** `payments` supports the one-time ₹199 Test Mode membership; `budgets` stores owner-scoped monthly category limits derived from active transaction entries; and Phase 4E.1 goal/contribution documents store self-reported savings progress separately. Both features require active Pro and persist through expiry. Goal contributions are not transactions or transfers; recurring subscriptions remain excluded.
 8. **Soft Assumption (Ready for Implementation):** Maximum transaction safety cap set at `100000000000` paise (`₹100 Crore`) and `note` capped at `500` characters to guard against oversized payloads; adjustable if needed in `API.md`.
+## V3 profile photo fields
+
+The users collection may contain a profilePhoto subdocument with publicId, version and revision. The provider identifier stays server-side. The optional photoCleanup array holds publicId and notBefore entries for durable, retryable deletion. It is excluded from normal selection. A reservation is recorded before upload and an old pointer is queued atomically when replaced or removed. A periodic worker checks the active pointer before deleting an asset. Existing users need no migration.
+
+## Payment reconciliation fields
+
+The existing `payments` collection also tracks `verifiedAt`, `lastReconciledAt`, `checkoutClosedAt`, `lastAttemptPaymentId`, `paymentMethod`, and a monotonically incremented `reconciliationVersion`. `status` accepts the legacy `created` value plus `pending`, `paid`, `failed`, and `cancelled`; history presents legacy `created` records as `pending`. `razorpayPaymentId` remains uniquely indexed and is populated only by atomic successful fulfillment. `razorpaySignature` remains excluded from normal reads. A paid receipt is eligible only for a paid record confirmed by fulfillment; historic paid records without `verifiedAt` use the existing Mongoose `updatedAt` confirmation timestamp. No financial account or transaction collections are modified by payment reconciliation.
+
+## Transaction safety extension
+
+The transactions collection also stores nullable `deletedAt`, integer `revision` starting at zero, and `correctionHistory` containing timestamped before/after snapshots. Snapshots include the transaction fields and integer-paise amount. Existing documents without these fields remain compatible.
+
+Correction, deletion and restoration use atomic conditional updates on the owned document. The revision advances on each change. History is retained with the transaction until its deletion expires. Corrections stop at 1,000 history entries to protect the document size limit.
+
+Indexes on `{ userId: 1, deletedAt: -1 }` and sparse `{ deletedAt: 1 }` support recovery and cleanup. The server checks for expired records at startup and every minute. Database index creation must be confirmed during deployment.
+
+## Phase 3F.3B AI quota collection
+
+The approved `aiQuotas` collection stores only daily counters, hashed idempotency keys and UTC expiration timestamps. It contains no prompts, generated responses, transaction data or personal profile fields. Public Gemini access remains disabled.
+
+| Field | Type | Purpose |
+| :--- | :--- | :--- |
+| `scope` | String (`user` or `global`) | Distinguishes a per-user entitlement bucket from the optional provider-wide bucket. |
+| `userId` | ObjectId, nullable | User owner for `scope: user`; null for the single `scope: global` daily bucket. |
+| `windowStart`, `windowEnd` | Date | UTC midnight boundaries for the quota day. |
+| `used` | Number | Atomically reserved provider attempts for that bucket. Reservations count before provider dispatch and are not refunded on provider errors. |
+| `reservationHashes` | String array, user scope only | SHA-256 digests of request idempotency keys; limited in practice to the Free/Pro daily allowance. |
+| `expiresAt` | Date | TTL cleanup at the end of the UTC quota day. |
+
+Indexes: unique partial user bucket `{ scope: 1, userId: 1, windowStart: 1 }`, unique partial daily bucket `{ scope: 1, metric: 1, windowStart: 1 }`, unique partial sliding provider window `{ scope: 1, metric: 1 }`, and TTL `{ expiresAt: 1 }`. Free (2/day) and Pro (5/day) user counters reset at UTC midnight. Provider caps are shared across application instances through MongoDB and reserved in one transaction with the user counter and optional app-wide cap: default `AI_PROVIDER_RPM_LIMIT=12`, `AI_PROVIDER_INPUT_TPM_LIMIT=200000`, and `AI_PROVIDER_RPD_LIMIT=400`. RPM and input TPM use atomic trailing 60-second sample windows; input is conservatively estimated as the UTF-8 byte length of the complete serialized request body, rather than a provider tokenizer count. Provider RPD resets at midnight America/Los_Angeles, matching Gemini's documented reset timezone; its window duration changes with DST and is deliberately separate from user UTC days. Provider caps are not a public-access enablement. `AI_GLOBAL_DAILY_LIMIT` defaults to `0` and `AI_GLOBAL_DAILY_LIMIT_VERIFIED` to `false`; orchestration refuses provider dispatch until a positive application-wide cap and explicit verification flag are set. Rule-based guidance does not consume AI quota. Pro status is resolved from current subscription fields before each reservation.

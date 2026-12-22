@@ -398,6 +398,17 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
     expect(dash.categoryExpenseBreakdown[0].slug).toBe('housing-rent');
     expect(dash.recentTransactions).toHaveLength(4);
     expect(dash.recentTransactions[0].title).toBe('Metro Ticket');
+
+    const tieEntries = await Promise.all(['Amount Tie A', 'Amount Tie B'].map(title => agent
+      .post('/api/transactions').set('X-CSRF-Token', csrfToken)
+      .send({ type: 'expense', title, amount: '42.00', categoryId: String(foodCat._id), date: '2026-10-20' }).expect(201)));
+    const tiedIds = tieEntries.map(response => response.body.data.transaction.id);
+    const amountAscending = await agent.get('/api/transactions?sortBy=amountPaise&sortOrder=asc&limit=50').expect(200);
+    const amountDescending = await agent.get('/api/transactions?sortBy=amountPaise&sortOrder=desc&limit=50').expect(200);
+    const ascendingTieIds = amountAscending.body.data.transactions.filter(row => tiedIds.includes(row.id)).map(row => row.id);
+    const descendingTieIds = amountDescending.body.data.transactions.filter(row => tiedIds.includes(row.id)).map(row => row.id);
+    expect(ascendingTieIds).toEqual([...tiedIds].sort().reverse());
+    expect(descendingTieIds).toEqual([...tiedIds].sort().reverse());
   });
 
   it('idempotently seeds demo@rupeeflow.app with realistic transactions and allows demo login', async () => {
@@ -420,7 +431,7 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
       .send({ email: 'demo@rupeeflow.app', password: 'Demo@1234' })
       .expect(200);
 
-    expect(loginRes.body.data.user.email).toBe('demo@rupeeflow.app');
+    expect(loginRes.body.data.user.isDemoSession).toBe(true);
 
     const dashRes = await agent.get('/api/dashboard/summary').expect(200);
     expect(dashRes.body.data.overall.totalIncomePaise).toBeGreaterThan(0);
@@ -428,7 +439,7 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
     expect(dashRes.body.data.categoryExpenseBreakdown.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('auto-seeds demo user on login and resets demo transactions on logout without affecting regular users', async () => {
+  it('creates isolated demo sessions without affecting regular users', async () => {
     // Register a regular user with 1 custom transaction that must remain untouched
     const { agent: regularAgent, csrfToken: regularCsrf, user: regularUser } = await registerAgent(
       'Regular User',
@@ -474,14 +485,14 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
       .expect(201);
     expect(await Transaction.countDocuments({ userId: demoUserId })).toBe(16);
 
-    // Logging out as demo user wipes modifications and re-seeds exact 15 clean transactions
+    // Logout revokes the session. A fresh login gets a separate dataset.
     await demoAgent.post('/api/auth/logout').set('X-CSRF-Token', demoCsrf).expect(200);
-    expect(await Transaction.countDocuments({ userId: demoUserId })).toBe(15);
+    expect(await Transaction.countDocuments({ userId: demoUserId })).toBe(16);
     const guestEntry = await Transaction.findOne({
       userId: demoUserId,
       title: 'Temporary Guest Expense',
     });
-    expect(guestEntry).toBeNull();
+    expect(guestEntry).not.toBeNull();
 
     // Regular user's data remains completely untouched
     expect(await Transaction.countDocuments({ userId: regularUser.id })).toBe(1);
@@ -490,11 +501,13 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
 
     // Demo user cannot call DELETE /api/transactions permanently (403)
     const demoCsrf2 = (await demoAgent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;
-    await demoAgent
+    const freshDemo = await demoAgent
       .post('/api/auth/login')
       .set('X-CSRF-Token', demoCsrf2)
       .send({ email: 'demo@rupeeflow.app', password: 'Demo@1234' })
       .expect(200);
+    expect(freshDemo.body.data.user.id).not.toBe(demoUserId);
+    expect(await Transaction.countDocuments({ userId: freshDemo.body.data.user.id })).toBe(15);
     const demoAuthCsrf = (await demoAgent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;
     await demoAgent.delete('/api/transactions').set('X-CSRF-Token', demoAuthCsrf).expect(403);
 
@@ -504,6 +517,6 @@ describe.skipIf(!hasTestDb)('Phase 4 Categories, Transactions & Dashboard integr
       .set('X-CSRF-Token', regularCsrf)
       .expect(200);
     expect(clearRes.body.data.deletedCount).toBe(1);
-    expect(await Transaction.countDocuments({ userId: regularUser.id })).toBe(0);
+    expect(await Transaction.countDocuments({ userId: regularUser.id, deletedAt: null })).toBe(0);
   });
 });

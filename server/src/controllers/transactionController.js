@@ -4,6 +4,9 @@ import {
   deleteAllTransactions,
   deleteTransaction,
   getTransactionById,
+  getCorrectionHistory,
+  listDeletedTransactions,
+  restoreTransaction,
   listTransactions,
   updateTransaction,
 } from '../services/transactionService.js';
@@ -52,13 +55,28 @@ export const patchTransaction = asyncHandler(async (req, res) => {
 });
 
 export const removeTransaction = asyncHandler(async (req, res) => {
-  const data = await deleteTransaction(req.user.id, req.validated.params.id);
+  const data = await deleteTransaction(req.user.id, req.validated.params.id, req.validated.query.revision);
 
   return res.status(HTTP_STATUS.OK).json({
     success: true,
     message: 'Transaction deleted successfully',
     data,
   });
+});
+
+export const getDeletedTransactions = asyncHandler(async (req, res) => {
+  const { page, limit } = req.validated.query;
+  return res.json({ success: true, data: await listDeletedTransactions(req.user.id, page, limit) });
+});
+
+export const postRestoreTransaction = asyncHandler(async (req, res) => {
+  const transaction = await restoreTransaction(req.user.id, req.validated.params.id, req.validated.body.revision);
+  return res.json({ success: true, data: { transaction } });
+});
+
+export const getTransactionHistory = asyncHandler(async (req, res) => {
+  const history = await getCorrectionHistory(req.user.id, req.validated.params.id);
+  return res.json({ success: true, data: { history } });
 });
 
 export const removeAllTransactions = asyncHandler(async (req, res) => {

@@ -30,7 +30,7 @@ router.post(
   validateRequest({ body: loginSchema }),
   login
 );
-router.post('/logout', requireAuth, verifyCsrf, logout);
+router.post('/logout', verifyCsrf, logout);
 router.get('/me', requireAuth, getMe);
 
 export default router;

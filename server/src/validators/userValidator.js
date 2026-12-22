@@ -8,10 +8,10 @@ export const updateProfileSchema = z.object({
 export const changePasswordSchema = z
   .object({
     currentPassword: z
-      .string({ required_error: 'Current password is required' })
+      .string({ error: (issue) => issue.input === undefined ? 'Current password is required' : undefined })
       .min(1, 'Current password is required'),
     newPassword: strongPasswordSchema,
-    confirmNewPassword: z.string({ required_error: 'Please confirm your new password' }),
+    confirmNewPassword: z.string({ error: (issue) => issue.input === undefined ? 'Please confirm your new password' : undefined }),
   })
   .refine((data) => data.newPassword === data.confirmNewPassword, {
     message: 'New passwords do not match',

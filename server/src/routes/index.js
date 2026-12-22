@@ -4,7 +4,11 @@ import { HTTP_STATUS } from '../constants/httpStatus.js';
 import authRoutes from './authRoutes.js';
 import categoryRoutes from './categoryRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
+import moneyGuideRoutes from './moneyGuideRoutes.js';
+import reportRoutes from './reportRoutes.js';
 import paymentRoutes from './paymentRoutes.js';
+import budgetRoutes from './budgetRoutes.js';
+import savingsGoalRoutes from './savingsGoalRoutes.js';
 import transactionRoutes from './transactionRoutes.js';
 import userRoutes from './userRoutes.js';
 
@@ -36,6 +40,10 @@ router.use('/users', userRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/transactions', transactionRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/reports', reportRoutes);
+router.use('/money-guide', moneyGuideRoutes);
 router.use('/payments', paymentRoutes);
+router.use('/budgets', budgetRoutes);
+router.use('/savings-goals', savingsGoalRoutes);
 
 export default router;

@@ -2,13 +2,17 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { createCorsMiddleware } from './config/cors.js';
+import { getEnv } from './config/env.js';
 import { errorMiddleware, notFoundHandler } from './middleware/errorMiddleware.js';
+import { requestDiagnostics } from './middleware/requestDiagnostics.js';
 import apiRouter from './routes/index.js';
 
 const app = express();
 
-// Trust the first reverse-proxy hop (Render/Vercel) for rate limiting and secure cookies
-app.set('trust proxy', 1);
+// The deployment must explicitly name its trusted proxy topology through TRUST_PROXY.
+app.set('trust proxy', getEnv().trustProxy);
+
+app.use(requestDiagnostics);
 
 app.use(
   helmet({

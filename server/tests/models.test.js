@@ -87,6 +87,6 @@ describe('Mongoose models and default categories', () => {
     });
     expect(invalidMethodTx.validateSync()).toBeDefined();
 
-    expect(Transaction.schema.indexes()).toHaveLength(5);
+    expect(Transaction.schema.indexes()).toHaveLength(7);
   });
 });

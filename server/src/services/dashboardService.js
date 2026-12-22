@@ -51,65 +51,33 @@ export async function getDashboardSummary(userId, { month, recentLimit }) {
   const targetMonthStr = formatYearMonth(targetStart);
   const prevMonthStr = formatYearMonth(prevStart);
 
-  const [overallAgg, cashFlowAgg, categoryAgg, recentDocs] = await Promise.all([
-    Transaction.aggregate([
-      { $match: { userId: userObjectId } },
-      {
-        $group: {
-          _id: '$type',
-          totalPaise: { $sum: '$amountPaise' },
-        },
-      },
-    ]),
-    Transaction.aggregate([
-      {
-        $match: {
-          userId: userObjectId,
-          date: { $gte: sixMonthStart, $lt: targetEnd },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: { date: '$date', timezone: 'UTC' } },
-            month: { $month: { date: '$date', timezone: 'UTC' } },
-            type: '$type',
-          },
-          totalPaise: { $sum: '$amountPaise' },
-        },
-      },
-    ]),
-    Transaction.aggregate([
-      {
-        $match: {
-          userId: userObjectId,
-          type: 'expense',
-          date: { $gte: targetStart, $lt: targetEnd },
-        },
-      },
-      {
-        $group: {
-          _id: '$categoryId',
-          totalPaise: { $sum: '$amountPaise' },
-          transactionCount: { $sum: 1 },
-        },
-      },
-      {
-        $lookup: {
-          from: Category.collection.name,
-          localField: '_id',
-          foreignField: '_id',
-          as: 'category',
-        },
-      },
-      { $unwind: '$category' },
-      { $sort: { totalPaise: -1, 'category.name': 1 } },
-    ]),
-    Transaction.find({ userId: userObjectId })
-      .sort({ date: -1, createdAt: -1, _id: -1 })
-      .limit(recentLimit)
-      .populate('categoryId', 'name slug type'),
+  const [facets] = await Transaction.aggregate([
+    { $match: { userId: userObjectId, deletedAt: null } },
+    { $facet: {
+      overall: [{ $group: { _id: '$type', totalPaise: { $sum: '$amountPaise' } } }],
+      cashFlow: [
+        { $match: { date: { $gte: sixMonthStart, $lt: targetEnd } } },
+        { $group: { _id: {
+          year: { $year: { date: '$date', timezone: 'UTC' } },
+          month: { $month: { date: '$date', timezone: 'UTC' } }, type: '$type',
+        }, totalPaise: { $sum: '$amountPaise' } } },
+      ],
+      categories: [
+        { $match: { type: 'expense', date: { $gte: targetStart, $lt: targetEnd } } },
+        { $group: { _id: '$categoryId', totalPaise: { $sum: '$amountPaise' }, transactionCount: { $sum: 1 } } },
+        { $lookup: { from: Category.collection.name, localField: '_id', foreignField: '_id', as: 'category' } },
+        { $unwind: '$category' },
+        { $sort: { totalPaise: -1, 'category.name': 1 } },
+      ],
+      recent: [
+        { $sort: { date: -1, createdAt: -1, _id: -1 } }, { $limit: recentLimit },
+        { $lookup: { from: Category.collection.name, localField: 'categoryId', foreignField: '_id', as: 'categoryId' } },
+        { $unwind: { path: '$categoryId', preserveNullAndEmptyArrays: true } },
+        { $project: { correctionHistory: 0 } },
+      ],
+    } },
   ]);
+  const { overall: overallAgg, cashFlow: cashFlowAgg, categories: categoryAgg, recent: recentDocs } = facets;
 
   let totalIncomePaise = 0;
   let totalExpensesPaise = 0;

@@ -3,61 +3,43 @@ import { z } from 'zod';
 import { rupeesToPaise } from '../utils/money.js';
 
 const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
-const ISO_DATETIME_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO_DATETIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-](\d{2}):(\d{2}))$/;
 
-/**
- * Parses either a strict YYYY-MM-DD calendar date or full ISO-8601 timestamp.
- * @param {string} value
- * @param {{ endOfDay?: boolean }} [options]
- * @returns {Date | null}
- */
+function validCalendarDate(year, month, day) {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+// Validate the written calendar and clock components before Date can normalize them.
 export function parseStrictDate(value, options = {}) {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
-
-  const dateOnlyMatch = DATE_ONLY_REGEX.exec(trimmed);
-  if (dateOnlyMatch) {
-    const year = Number(dateOnlyMatch[1]);
-    const month = Number(dateOnlyMatch[2]);
-    const day = Number(dateOnlyMatch[3]);
-    const candidate = new Date(
-      Date.UTC(
-        year,
-        month - 1,
-        day,
-        options.endOfDay ? 23 : 0,
-        options.endOfDay ? 59 : 0,
-        options.endOfDay ? 59 : 0,
-        options.endOfDay ? 999 : 0
-      )
-    );
-
-    if (
-      candidate.getUTCFullYear() !== year ||
-      candidate.getUTCMonth() !== month - 1 ||
-      candidate.getUTCDate() !== day
-    ) {
-      return null;
-    }
-
-    return candidate;
+  const day = DATE_ONLY_REGEX.exec(trimmed);
+  if (day) {
+    const [, y, m, d] = day.map(Number);
+    if (!validCalendarDate(y, m, d)) return null;
+    const date = new Date(0);
+    date.setUTCFullYear(y, m - 1, d);
+    date.setUTCHours(options.endOfDay ? 23 : 0, options.endOfDay ? 59 : 0, options.endOfDay ? 59 : 0, options.endOfDay ? 999 : 0);
+    return date;
   }
-
-  if (ISO_DATETIME_REGEX.test(trimmed)) {
-    const candidate = new Date(trimmed);
-    return Number.isNaN(candidate.getTime()) ? null : candidate;
-  }
-
-  return null;
+  const stamp = ISO_DATETIME_REGEX.exec(trimmed);
+  if (!stamp) return null;
+  const [, y, m, d, h, minute, second, , zone, offsetH, offsetM] = stamp;
+  if (!validCalendarDate(+y, +m, +d) || +h > 23 || +minute > 59 || +(second || 0) > 59 ||
+      (zone !== 'Z' && (+offsetH > 23 || +offsetM > 59))) return null;
+  const date = new Date(trimmed);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 const objectIdSchema = z
-  .string({ required_error: 'Identifier is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Identifier is required' : undefined })
   .trim()
   .refine((val) => mongoose.Types.ObjectId.isValid(val), 'Invalid identifier format');
 
 const amountStringToPaiseSchema = z
-  .string({ required_error: 'Amount is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Amount is required' : undefined })
   .superRefine((val, ctx) => {
     try {
       rupeesToPaise(val);
@@ -71,7 +53,7 @@ const amountStringToPaiseSchema = z
   .transform((val) => rupeesToPaise(val));
 
 const transactionDateSchema = z
-  .string({ required_error: 'Date is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Date is required' : undefined })
   .superRefine((val, ctx) => {
     if (!parseStrictDate(val)) {
       ctx.addIssue({
@@ -94,7 +76,7 @@ const noteSchema = z
 
 const paymentMethodSchema = z.union([
   z.enum(['Cash', 'Digital / UPI'], {
-    errorMap: () => ({ message: 'Payment method must be Cash or Digital / UPI' }),
+    error: 'Payment method must be Cash or Digital / UPI',
   }),
   z.literal(''),
   z.null(),
@@ -104,15 +86,18 @@ export const transactionIdParamSchema = z.object({
   id: objectIdSchema,
 });
 
+const revisionSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
+export const transactionRevisionSchema = z.object({ revision: revisionSchema });
+export const transactionRevisionQuery = z.object({
+  revision: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+});
+
 export const createTransactionSchema = z
   .object({
     type: z.enum(['income', 'expense'], {
-      errorMap: (issue) => ({
-        message:
-          issue.code === 'invalid_type' && issue.received === 'undefined'
-            ? 'Transaction type is required'
-            : 'Transaction type must be income or expense',
-      }),
+      error: (issue) => issue.input === undefined
+        ? 'Transaction type is required'
+        : 'Transaction type must be income or expense',
     }),
     title: titleSchema.optional().default(''),
     amount: amountStringToPaiseSchema,
@@ -129,9 +114,10 @@ export const createTransactionSchema = z
 
 export const updateTransactionSchema = z
   .object({
+    revision: revisionSchema,
     type: z
       .enum(['income', 'expense'], {
-        errorMap: () => ({ message: 'Transaction type must be income or expense' }),
+        error: 'Transaction type must be income or expense',
       })
       .optional(),
     title: titleSchema.optional(),
@@ -164,13 +150,13 @@ export const listTransactionsQuerySchema = z
   .object({
     type: z
       .enum(['income', 'expense'], {
-        errorMap: () => ({ message: 'Transaction type must be income or expense' }),
+        error: 'Transaction type must be income or expense',
       })
       .optional(),
     categoryId: objectIdSchema.optional(),
     paymentMethod: z
       .enum(['Cash', 'Digital / UPI'], {
-        errorMap: () => ({ message: 'Payment method must be Cash or Digital / UPI' }),
+        error: 'Payment method must be Cash or Digital / UPI',
       })
       .optional(),
     search: z.string().trim().max(100, 'Search query must not exceed 100 characters').optional(),

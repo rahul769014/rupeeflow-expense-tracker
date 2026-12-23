@@ -1,20 +1,20 @@
 import { z } from 'zod';
 
 export const nameSchema = z
-  .string({ required_error: 'Name is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Name is required' : undefined })
   .trim()
   .min(2, 'Name must be at least 2 characters')
   .max(80, 'Name must not exceed 80 characters');
 
 export const emailSchema = z
-  .string({ required_error: 'Email is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Email is required' : undefined })
   .trim()
   .toLowerCase()
   .max(254, 'Email must not exceed 254 characters')
   .email('Please provide a valid email address');
 
 export const strongPasswordSchema = z
-  .string({ required_error: 'Password is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Password is required' : undefined })
   .min(8, 'Password must be at least 8 characters')
   .refine(
     (val) => Buffer.byteLength(val, 'utf8') <= 72,
@@ -28,7 +28,7 @@ export const registerSchema = z
     name: nameSchema,
     email: emailSchema,
     password: strongPasswordSchema,
-    confirmPassword: z.string({ required_error: 'Please confirm your password' }),
+    confirmPassword: z.string({ error: (issue) => issue.input === undefined ? 'Please confirm your password' : undefined }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match',
@@ -37,5 +37,5 @@ export const registerSchema = z
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string({ required_error: 'Password is required' }).min(1, 'Password is required'),
+  password: z.string({ error: (issue) => issue.input === undefined ? 'Password is required' : undefined }).min(1, 'Password is required'),
 });

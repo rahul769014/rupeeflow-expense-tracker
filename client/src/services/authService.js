@@ -1,4 +1,4 @@
-import { apiRequest, clearCachedCsrfToken, ensureCsrfToken } from './apiClient.js';
+import { apiRequest, clearCachedCsrfToken, ApiError } from './apiClient.js';
 
 export async function fetchCurrentUserApi() {
   const res = await apiRequest('/auth/me', {
@@ -14,17 +14,23 @@ export async function registerUserApi(payload) {
     body: payload,
     skipAuthRedirect: true,
   });
-  await ensureCsrfToken(true);
   return res.data.user;
 }
 
 export async function loginUserApi(payload) {
-  const res = await apiRequest('/auth/login', {
-    method: 'POST',
-    body: payload,
-    skipAuthRedirect: true,
+  const attempt = () => apiRequest('/auth/login', {
+    method: 'POST', body: payload, skipAuthRedirect: true,
   });
-  await ensureCsrfToken(true);
+  let res;
+  try {
+    res = await attempt();
+  } catch (error) {
+    if (!(error instanceof ApiError) || !error.transient) throw error;
+    // A proxy restart can interrupt login. Retry once, without retrying invalid credentials.
+    await new Promise(resolve => setTimeout(resolve, 400));
+    res = await attempt();
+  }
+  // The authentication response already supplies the rotated CSRF token and cookie.
   return res.data.user;
 }
 

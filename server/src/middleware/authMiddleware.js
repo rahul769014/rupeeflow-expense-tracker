@@ -23,11 +23,24 @@ export const requireAuth = asyncHandler(async (req, _res, next) => {
     throw new AppError('Authentication required', HTTP_STATUS.UNAUTHORIZED);
   }
 
-  const existingUser = await User.findOne({ _id: userId }).select('_id');
-  if (!existingUser) {
+  const existingUser = await User.findOne({ _id: userId }).select('_id email sessionVersion isDemoSession demoExpiresAt');
+  if (!existingUser || !Number.isSafeInteger(decoded.sessionVersion) ||
+      decoded.sessionVersion !== (existingUser.sessionVersion ?? 0) ||
+      (existingUser.isDemoSession && (!existingUser.demoExpiresAt || existingUser.demoExpiresAt <= new Date()))) {
     throw new AppError('Authentication required', HTTP_STATUS.UNAUTHORIZED);
   }
 
-  req.user = { id: String(existingUser._id) };
+  req.user = { id: String(existingUser._id), sessionVersion: decoded.sessionVersion,
+    isDemoSession: Boolean(existingUser.isDemoSession || existingUser.email === 'demo@rupeeflow.app') };
   next();
 });
+
+export function requireFullAccount(req, _res, next) {
+  if (req.user?.isDemoSession) return next(new AppError('Demo accounts cannot change account settings or purchase Pro', HTTP_STATUS.FORBIDDEN));
+  return next();
+}
+
+export function requireSavingsGoalWriteAccess(req, _res, next) {
+  if (req.user?.isDemoSession) return next(new AppError('Demo accounts cannot modify savings goals', HTTP_STATUS.FORBIDDEN));
+  return next();
+}

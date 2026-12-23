@@ -49,13 +49,28 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows the read-only demo account notice on Settings', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(createJsonResponse({ success: true, data: [] }));
+    renderApp({
+      initialEntries: ['/settings'],
+      authOverrides: {
+        authStatus: 'authenticated', isAuthenticated: true,
+        user: { id: 'demo', name: 'Demo user', isDemoSession: true },
+      },
+    });
+    expect(await screen.findByRole('heading', { name: 'Profile Information' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Danger Zone' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText(/clear all transactions is disabled for demo accounts/i, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear All Transactions' })).toBeDisabled();
+  });
+
   it('redirects unauthenticated users from /dashboard to /login', async () => {
     renderApp({
       initialEntries: ['/dashboard'],
       authOverrides: { authStatus: 'unauthenticated', isAuthenticated: false },
     });
 
-    expect(await screen.findByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /welcome back/i }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('redirects authenticated users from /login to /dashboard', async () => {
@@ -68,7 +83,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
       },
     });
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Home', level: 1 })).toBeInTheDocument();
   });
 
   it('shows neutral loader instead of redirecting while authStatus is checking', () => {
@@ -84,7 +99,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
   it('validates RegisterPage inputs including >72 UTF-8 bytes password and password mismatch', async () => {
     renderApp({ initialEntries: ['/register'] });
 
-    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /create account/i }));
     expect(await screen.findByText('Full name is required')).toBeInTheDocument();
     expect(screen.getByText('Email is required')).toBeInTheDocument();
 
@@ -123,8 +138,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
           success: true,
           data: { user: { id: 'u1', name: 'Arjun Mehta', email: 'arjun@example.com' } },
         })
-      )
-      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-b' } }));
+      );
 
     const { store } = renderApp({ initialEntries: ['/login'] });
 
@@ -137,7 +151,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     fireEvent.change(passwordInput, { target: { value: 'Password1' } });
     fireEvent.click(screen.getByRole('button', { name: /log in/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Home', level: 1 })).toBeInTheDocument();
     expect(store.getState().auth.isAuthenticated).toBe(true);
   });
 
@@ -153,14 +167,13 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
             csrfToken: 'csrf-d2',
           },
         })
-      )
-      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-d3' } }));
+      );
 
     const { store } = renderApp({ initialEntries: ['/login'] });
 
     fireEvent.click(screen.getByRole('button', { name: /try demo account/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Home', level: 1 })).toBeInTheDocument();
     expect(store.getState().auth.user?.email).toBe('demo@rupeeflow.app');
 
     const loginCall = fetchMock.mock.calls.find(
@@ -183,16 +196,16 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
       },
     });
 
-    expect(screen.getAllByRole('link', { name: /dashboard/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /^home$/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /transactions/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /payment history/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: /settings/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /my account/i }).length).toBeGreaterThan(0);
     const upgradeLinks = screen.getAllByRole('link', { name: /upgrade to pro/i });
     expect(upgradeLinks.length).toBeGreaterThan(0);
-    expect(screen.queryByText(/budgets/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/budgets \(pro\)/i).length).toBeGreaterThan(0);
 
     fireEvent.click(upgradeLinks[0]);
-    expect(await screen.findByText('Upgrade Your Financial Tracking')).toBeInTheDocument();
+    expect(await screen.findByText('RupeeFlow Pro membership')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Free Plan' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Pro Plan' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /view payment history/i })).toHaveAttribute(
@@ -201,8 +214,14 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     );
   });
 
-  it('renders /payments KPIs, filters invoices by search and status, and opens GST Tax Receipt modal', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+  it('renders responsive payment history, filters statuses, restricts receipts to verified payments, and prints a demo receipt', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/auth/csrf-token')) {
+        return createJsonResponse({ success: true, data: { csrfToken: 'payment-test-csrf' } });
+      }
+      if (String(url).endsWith('/reconcile') && init?.method === 'POST') {
+        return createJsonResponse({ success: true, data: { status: 'pending', receiptAvailable: false } });
+      }
       if (String(url).endsWith('/payments/history')) {
         return createJsonResponse({
           success: true,
@@ -217,6 +236,7 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
                 status: 'paid',
                 description: 'RupeeFlow Pro Upgrade',
                 createdAt: '2026-12-09T08:00:00.000Z',
+                isDemo: true,
               },
               {
                 id: 'inv-2',
@@ -227,6 +247,17 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
                 status: 'failed',
                 description: 'RupeeFlow Pro Upgrade',
                 createdAt: '2026-12-08T08:00:00.000Z',
+              },
+              {
+                id: 'inv-3',
+                razorpayOrderId: 'order_pending_3',
+                lastAttemptPaymentId: null,
+                amount: 19900,
+                currency: 'INR',
+                status: 'pending',
+                createdAt: '2026-12-07T08:00:00.000Z',
+                verifiedAt: null,
+                receiptAvailable: false,
               },
             ],
           },
@@ -250,37 +281,50 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
       },
     });
 
-    expect(await screen.findByText('Monthly Razorpay Invoices')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /renew plan/i })).toHaveAttribute('href', '/upgrade');
-    expect(screen.getByText('1 paid invoice')).toBeInTheDocument();
+    expect(await screen.findByText('Payment history')).toBeInTheDocument();
+    expect(await screen.findByText('1 verified payment')).toBeInTheDocument();
     expect(screen.getByText('pay_paid_1')).toBeInTheDocument();
     expect(screen.getByText('order_fail_2')).toBeInTheDocument();
+    expect(screen.getByText('order_pending_3')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View receipt for order_pending_3' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recheck payment order_pending_3' })).toBeInTheDocument();
 
-    // Filter by status = paid
-    fireEvent.change(screen.getByLabelText('Filter invoices by status'), {
+    fireEvent.change(screen.getByLabelText('Filter payments by status'), {
       target: { value: 'paid' },
     });
     expect(screen.getByText('pay_paid_1')).toBeInTheDocument();
     expect(screen.queryByText('order_fail_2')).not.toBeInTheDocument();
 
     // Reset status filter and search by order ID
-    fireEvent.change(screen.getByLabelText('Filter invoices by status'), {
+    fireEvent.change(screen.getByLabelText('Filter payments by status'), {
       target: { value: 'all' },
     });
-    fireEvent.change(screen.getByLabelText('Search month or ID'), {
+    fireEvent.change(screen.getByLabelText('Search payment or order ID'), {
       target: { value: 'order_fail_2' },
     });
     expect(screen.getByText('order_fail_2')).toBeInTheDocument();
     expect(screen.queryByText('pay_paid_1')).not.toBeInTheDocument();
 
-    // Clear search and open GST Receipt modal
-    fireEvent.change(screen.getByLabelText('Search month or ID'), {
+    fireEvent.change(screen.getByLabelText('Search payment or order ID'), {
       target: { value: '' },
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Recheck payment order_pending_3' }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/payments/order_pending_3/reconcile'),
+      expect.objectContaining({ method: 'POST' })
+    ));
+    expect(await screen.findByText('Payment is still pending with Razorpay.')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'View receipt for pay_paid_1' }));
-    expect(await screen.findByText('GST Tax Receipt')).toBeInTheDocument();
-    expect(screen.getByText('₹168.64')).toBeInTheDocument();
-    expect(screen.getByText('₹30.36')).toBeInTheDocument();
+    expect(await screen.findByText('Demo payment receipt')).toBeInTheDocument();
+    expect(screen.getByText('Demo payment · No real money charged')).toBeInTheDocument();
+    expect(screen.getByText('Payment verified')).toBeInTheDocument();
+    expect(screen.getByText('Not recorded in this legacy payment record')).toBeInTheDocument();
+    expect(screen.getAllByText('Not recorded').length).toBeGreaterThan(0);
+    expect(screen.getByText(/not a GST invoice or tax invoice/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Print receipt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeInTheDocument();
+    expect(screen.queryByText(/GST \(18%\)|₹168\.64|₹30\.36/)).not.toBeInTheDocument();
   });
 
   it('displays 30-day countdown when active Pro and renewal prompt when Pro is expired on /upgrade', async () => {
@@ -306,9 +350,9 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
       },
     });
 
-    expect(await screen.findByText('30-Day Subscription Counter')).toBeInTheDocument();
+    expect(await screen.findByText('Your Pro membership is active')).toBeInTheDocument();
     expect(screen.getByText('30 of 30 days remaining')).toBeInTheDocument();
-    const extendLinks = screen.getAllByRole('link', { name: /extend \+30 days/i });
+    const extendLinks = screen.getAllByRole('link', { name: /add 30 days/i });
     expect(extendLinks.length).toBeGreaterThan(0);
     expect(extendLinks[0]).toHaveAttribute('href', '/upgrade/checkout');
 
@@ -331,8 +375,8 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
       },
     });
 
-    expect(await screen.findByText('Your 30-day Pro plan has expired')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /renew pro plan \(₹199\)/i })).toBeInTheDocument();
+    expect(await screen.findByText('Your Pro membership has expired')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /renew for 30 days · ₹199/i })).toBeInTheDocument();
     expect(screen.getAllByText('Pro Expired · Renew').length).toBeGreaterThan(0);
   });
 
@@ -473,8 +517,8 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
     });
   });
 
-  it('renders NotFoundPage for unknown routes', () => {
+  it('renders NotFoundPage for unknown routes', async () => {
     renderApp({ initialEntries: ['/non-existent-route'] });
-    expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /page not found/i })).toBeInTheDocument();
   });
 });

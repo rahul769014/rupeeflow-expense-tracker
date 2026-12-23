@@ -40,7 +40,6 @@ const categorySlice = createSlice({
         state.error = action.payload || 'Failed to load categories.';
       })
       .addCase(logoutUser.fulfilled, () => initialState)
-      .addCase(logoutUser.rejected, () => initialState)
       .addCase(forceSessionExpired, () => initialState);
   },
 });

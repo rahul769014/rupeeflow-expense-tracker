@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   clearSelectedTransaction,
@@ -14,12 +14,19 @@ import { formatDateTimeDisplay, formatDisplayDate } from '../../utils/formatDate
 import { Button } from '../common/Button.jsx';
 import { Modal } from '../common/Modal.jsx';
 import { CategoryBadge } from './CategoryBadge.jsx';
+import { CorrectionPreview } from './CorrectionPreview.jsx';
+import { fetchCorrectionHistoryApi } from '../../services/transactionService.js';
 
 export function TransactionDetailModal() {
   const dispatch = useDispatch();
   const initialTx = useSelector((state) => state.ui.detailTransaction);
   const selectedTx = useSelector((state) => state.transactions.selectedTransaction);
   const detailLoading = useSelector((state) => state.transactions.detailLoading);
+  const categories = useSelector(state => state.categories.items);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [history, setHistory] = useState(null);
+  const [historyError, setHistoryError] = useState('');
+  const [historyAttempt, setHistoryAttempt] = useState(0);
 
   const tx =
     selectedTx && initialTx && selectedTx.id === initialTx.id ? selectedTx : initialTx;
@@ -32,6 +39,23 @@ export function TransactionDetailModal() {
       dispatch(clearSelectedTransaction());
     };
   }, [initialTx?.id, dispatch]);
+
+  useEffect(() => {
+    setHistoryOpen(false);
+    setHistory(null);
+    setHistoryError('');
+  }, [initialTx?.id]);
+
+  useEffect(() => {
+    if (!historyOpen || !initialTx?.id) return undefined;
+    let active = true;
+    setHistory(null);
+    setHistoryError('');
+    fetchCorrectionHistoryApi(initialTx.id).then(result => {
+      if (active) setHistory(result);
+    }).catch(err => { if (active) setHistoryError(err.message || 'Could not load history.'); });
+    return () => { active = false; };
+  }, [historyOpen, initialTx?.id, historyAttempt]);
 
   const handleClose = () => {
     dispatch(closeDetailModal());
@@ -66,7 +90,7 @@ export function TransactionDetailModal() {
               dispatch(openEditTransactionModal(tx));
             }}
           >
-            Edit
+            Correct Transaction
           </Button>
           <Button variant="primary" onClick={handleClose}>
             Done
@@ -146,6 +170,19 @@ export function TransactionDetailModal() {
         {detailLoading && (
           <p className="font-body text-body-sm text-on-surface-variant">Refreshing details...</p>
         )}
+        <button type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}
+          className="min-h-11 self-start rounded-xl px-3 font-label text-label-lg text-primary focus-visible:ring-2 focus-visible:ring-primary">
+          {historyOpen ? 'Hide correction history' : 'View correction history'}
+        </button>
+        {historyOpen && <section aria-label="Correction history" className="space-y-3">
+          {historyError ? <div role="alert">{historyError} <Button variant="secondary" onClick={() => setHistoryAttempt(n => n + 1)}>Retry</Button></div>
+            : !history ? <p role="status">Loading correction history…</p>
+            : !history.length ? <p>No corrections yet.</p>
+            : history.map((entry, index) => <article key={entry.at + '-' + index} className="rounded-xl border border-outline-variant">
+              <p className="px-4 pt-4 font-label text-label-lg">Corrected {formatDateTimeDisplay(entry.at)}</p>
+              <CorrectionPreview before={entry.before} after={entry.after} categories={categories} />
+            </article>)}
+        </section>}
       </div>
     </Modal>
   );

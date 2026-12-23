@@ -3,7 +3,7 @@
 **Document Status:** Draft — Pending Stakeholder Review  
 **Product Name:** RupeeFlow *(Project Workspace Folder: `Expense Tracker`)*  
 **Baseline Documents:** `PRD.md` (v1.1), `DESIGN.md`, `ARCHITECTURE.md` (Approved), `DATABASE.md`  
-**Last Updated:** December 8, 2026  
+**Last Updated:** December 17, 2026
 
 ---
 
@@ -546,7 +546,7 @@ Updates an existing transaction owned by `req.user.id` (`findOneAndUpdate({ _id,
 - **Errors:** `400` validation/cast error, `404` transaction not found or not owned.
 
 #### `DELETE /api/transactions/:id`
-Permanently deletes an existing transaction owned by `req.user.id` (`findOneAndDelete({ _id, userId })`).
+Moves an active owned transaction to Recently Deleted. An optional revision query rejects stale changes with 409.
 - **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
 - **200 OK:**
   ```json
@@ -561,7 +561,7 @@ Permanently deletes an existing transaction owned by `req.user.id` (`findOneAndD
 - **Errors:** `400` invalid ObjectId, `404` transaction not found or not owned.
 
 #### `DELETE /api/transactions`
-Permanently deletes all transactions owned by `req.user.id` (`Transaction.deleteMany({ userId })`). Blocked (`403`) for the shared demo account (`demo@rupeeflow.app`).
+Moves all active owned transactions to Recently Deleted. The demo restriction remains in force. Blocked (`403`) for the shared demo account (`demo@rupeeflow.app`).
 - **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
 - **200 OK:** `{ success: true, message: "All transactions cleared successfully", data: { deletedCount } }`.
 
@@ -570,9 +570,9 @@ Permanently deletes all transactions owned by `req.user.id` (`Transaction.delete
 ### 4.7 Payments (`/api/payments` — Post-Core-MVP Razorpay Test Mode)
 
 #### `GET /api/payments/history`
-Retrieves all Razorpay checkout records owned by `req.user.id` sorted reverse chronologically (`createdAt: -1`), along with `nextBillingDate` (`proExpiresAt` when active, else `null`) and `daysRemaining`.
+Retrieves Razorpay Test Mode order records owned by `req.user.id`, sorted reverse chronologically (`createdAt: -1`), along with the current `membershipExpiresAt` and `daysRemaining`. `created` records are presented as `pending`. Each payment includes `verifiedAt`, `lastReconciledAt`, `paymentMethod`, `lastAttemptPaymentId`, `receiptAvailable`, and `isDemo`. `receiptAvailable` is true only for paid records with the existing verification/update timestamp. Older paid responses may omit this field; clients may treat an omitted flag as legacy-compatible only when `status === 'paid'`. An explicit `receiptAvailable: false` must deny receipt access. Missing legacy method/date metadata must be shown as not recorded, never inferred from checkout or order creation.
 - **Auth / CSRF:** **Required** / No
-- **200 OK:** Returns `{ success: true, data: { payments: [{ id, razorpayOrderId, razorpayPaymentId, amount, amountRupees, currency, status, description, createdAt }], nextBillingDate, daysRemaining } }`.
+- **200 OK:** Returns `{ success: true, data: { payments: [{ id, razorpayOrderId, razorpayPaymentId, lastAttemptPaymentId, amount, amountRupees, currency, status, description, createdAt, verifiedAt, lastReconciledAt, paymentMethod, receiptAvailable, isDemo }], membershipExpiresAt, daysRemaining } }`.
 
 #### `POST /api/payments/create-order`
 Creates a ₹199 (`19900` paise, `INR`) Razorpay Test Mode order and saves a `Payment` record scoped to `req.user.id` (supports initial upgrade, expired renewal, and active +30-day extension).
@@ -581,13 +581,76 @@ Creates a ₹199 (`19900` paise, `INR`) Razorpay Test Mode order and saves a `Pa
 - **Errors:** `503` if Razorpay env keys are not configured.
 
 #### `POST /api/payments/verify`
-Verifies `razorpay_order_id + "|" + razorpay_payment_id` against `razorpay_signature` using HMAC-SHA256 (`RAZORPAY_KEY_SECRET`), updates `Payment` to `paid`, sets `User.isPro = true`, `proUpgradedAt`, and extends `proExpiresAt` by 30 days from `max(now, currentProExpiresAt)`, returning the updated user DTO (`isPro`, `isProExpired`, `daysRemaining`, `proUpgradedAt`, `proExpiresAt`).
+Verifies `razorpay_order_id + "|" + razorpay_payment_id` against `razorpay_signature` using HMAC-SHA256 (`RAZORPAY_KEY_SECRET`) and fetches current payment state from Razorpay. Captured payments fulfill atomically; authorized/created attempts remain pending and failed attempts are recorded as failed without granting membership.
 - **Auth / CSRF:** **Required** / **Yes (`X-CSRF-Token`)**
 - **Body:** `{ razorpay_order_id, razorpay_payment_id, razorpay_signature }`
-- **200 OK:** Returns `{ success: true, message: "Welcome to RupeeFlow Pro!", data: { user: { ..., isPro: true, isProExpired: false, daysRemaining: 30, proUpgradedAt, proExpiresAt }, orderId, paymentId } }`.
-- **Errors:** `400` invalid/tampered signature (marks payment `failed`), `404` order not found or owned by another user.
+- **200 OK:** Returns `{ success: true, message, data: { status, user, orderId, paymentId } }`. `user` is returned for a captured/paid result; non-paid attempts have `user: null`.
+- **Errors:** `400` invalid/tampered signature or unrecognized payment state; `404` order not found or owned by another user. Invalid signatures do not alter payment state.
+
+#### `POST /api/payments/:orderId/reconcile`
+Performs server-side reconciliation for a locally stored, owner-scoped Test Mode order by fetching the order and its payments from Razorpay. A captured payment is checked against the order, exact amount/currency and payment ID, then sent through the same atomic idempotent fulfillment as verification. Authorized/created attempts remain `pending`; failed gateway attempts become `failed`. A client checkout-dismissal flag can produce `cancelled` only when Razorpay currently reports a `created` order with no payment attempts; later rechecks can advance a cancelled or failed record if the gateway later reports a captured payment. Provider errors do not change the observed status. This endpoint never creates/captures/refunds an order.
+- **Auth / CSRF:** Full authenticated account required / **Yes (`X-CSRF-Token`)**
+- **Path:** `orderId` must be an order identifier and must belong to `req.user.id`.
+- **Body:** `{ checkoutClosed?: boolean }` (strict; defaults to `false`). This client signal alone never grants paid status or membership.
+- **200 OK:** `{ success: true, data: { status, orderId, paymentId, receiptAvailable, user? } }`.
+- **Errors:** `400` invalid path/body; `404` missing or unowned order; `503` provider/transaction capability unavailable; `409` ambiguous multiple captured attempts or conflicting fulfillment.
 
 ---
+
+### 4.8 Category Budgets (`/api/budgets` — Phase 4D.1)
+
+All routes require an authenticated session and an active Pro membership as computed server-side from membership fields and expiry. Free and expired Pro accounts receive `403`; stored budgets are retained during expiry and become available after a later renewal. Reads return `Cache-Control: no-store`. Mutations require the existing CSRF token and origin checks. Owner ID is taken only from `req.user.id`.
+
+#### `GET /api/budgets?year=2026&month=12`
+Lists limits configured for one current or past UTC calendar month. Spending is calculated at request time from active owned expense transactions in that category and month; it is not persisted on the budget. Transactions dated after request time are excluded. The result includes an empty list when no budgets are configured.
+
+```json
+{
+  "success": true,
+  "data": {
+    "period": { "year": 2026, "month": 12, "periodStart": "2026-12-01T00:00:00.000Z", "timezone": "UTC" },
+    "budgets": [{
+      "id": "6755a3000000000000000011",
+      "category": { "id": "6755a3000000000000000012", "name": "Food & Dining", "slug": "food-dining" },
+      "year": 2026, "month": 12,
+      "periodStart": "2026-12-01T00:00:00.000Z",
+      "limitPaise": 1000000, "limitAmount": 10000,
+      "spentPaise": 800000, "spentAmount": 8000,
+      "remainingPaise": 200000, "overBudgetPaise": 0,
+      "percentage": 80, "warning": "approaching_limit",
+      "createdAt": "2026-12-01T00:00:00.000Z", "updatedAt": "2026-12-01T00:00:00.000Z"
+    }]
+  }
+}
+```
+
+`warning` is `on_track` below 80%, `approaching_limit` at/above 80% and below 100%, `limit_reached` at exactly 100%, or `over_budget` above 100%. Paise fields are authoritative; rupee fields are display conveniences. Percentage is rounded to two decimal places; remaining paise may be negative while `overBudgetPaise` is nonnegative.
+
+#### `POST /api/budgets`
+Creates one limit for a category/month. Strict body: `{ "categoryId": "<ObjectId>", "year": 2026, "month": 12, "limitAmount": "10000.00" }`. `limitAmount` must be a positive decimal string with at most two fraction digits and within the existing ₹100 Crore transaction cap. The API converts to integer `limitPaise`. Category must be accessible and type `expense`. Returns `201` with current derived spending. Duplicate owner/category/month returns `409` via the unique index.
+
+#### `PATCH /api/budgets/:id`
+Updates only the monthly limit; strict body `{ "limitAmount": "12000.00" }`. Returns `200` with current derived spending. Category and period are immutable; delete/create to move a limit. Unowned or missing IDs return `404`.
+
+#### `DELETE /api/budgets/:id`
+Deletes only the owned limit, never transactions. Returns `200` with `{ "id": "<budgetId>", "deleted": true }`. Unowned or missing IDs return `404`.
+
+All endpoints reject invalid/future periods, unexpected fields and invalid IDs with `400`. Aggregation has `maxTimeMS: 10000`; database outages use the standard sanitized service error. Spending queries reuse the transaction `{ userId, categoryId, date }` compound index; see `DATABASE.md` Section 5.4. UTC boundaries are retained and can differ from local calendar dates near midnight.
+
+### 4.9 Savings Goals (`/api/savings-goals` — Phase 4E.1)
+
+All routes require authentication and an active server-verified Pro membership. Free/expired users receive `403`; goal and contribution records are retained during expiry and become available again after renewal. Every response is `Cache-Control: no-store`; ownership comes only from `req.user.id`. Mutations require CSRF/origin verification and full accounts; demo accounts cannot mutate goals. Contributions are self-reported progress allocations only. They do not represent a verified bank transfer and never create or change transactions, dashboard totals, Money Left, budgets or spending reports.
+
+- `GET /api/savings-goals?before=<goalId>&limit=20` — owner-scoped list, newest first, with cursor pagination (1–20). Each item includes `targetPaise`, derived `contributedPaise`, signed `remainingPaise`, `overTargetPaise`, capped `progressPercent`, `completed` (derived when total contributions meet/exceed target), and optional UTC date-only `targetDate`.
+- `POST /api/savings-goals` — strict body `{ "title": "Emergency fund", "targetAmount": "25000.00", "targetDate": "2027-12-31" }`; `targetDate` may be omitted or null. Amount is a positive decimal string with at most two fraction digits and existing ₹100 Crore cap. Returns `201`; at most 20 goals per user, enforced by unique owner/slot index under concurrency.
+- `PATCH /api/savings-goals/:goalId` — strict allow-listed body `{ "title"?, "targetAmount"?, "targetDate"?, "revision": 0 }`; current revision is required and stale edits return `409`. Empty updates are rejected. Target/date changes never alter contribution records. Completion is recalculated on reads.
+- `GET /api/savings-goals/:goalId/contributions?before=<contributionId>&limit=20` — owner/goal-scoped history (1–50 per page), newest first.
+- `POST /api/savings-goals/:goalId/contributions` — requires a UUID `Idempotency-Key` header and strict body `{ "amount": "250.00", "contributionDate"?: "2026-12-18", "note"?: "Monthly allocation" }`. Omitted date defaults to the current UTC calendar date; valid past dates are accepted and future dates rejected. Maximum 500 distinct contribution submissions per goal, atomically enforced by unique slots, a bounded private key list and a goal revision lock. Removing a contribution does not free its idempotency key or submission allowance. First insert returns `201`; replay with the same key and identical normalized payload returns the existing record with `200`, even if it has since been corrected; reuse with different details or retry after removal returns `409`. The normalized request digest is stored privately and never returned or logged.
+- `PATCH /api/savings-goals/:goalId/contributions/:contributionId` — correct only allow-listed amount/date/note fields and include the current integer contribution `revision`; stale changes return `409`. Contribution changes recompute total and completion from the records.
+- `DELETE /api/savings-goals/:goalId/contributions/:contributionId` — strict body `{ "revision": 0 }`; owner/goal/revision scoped and recalculates progress.
+- `DELETE /api/savings-goals/:goalId` — strict body `{ "revision": 0 }`; permanently deletes the owned goal and all its contribution history in one MongoDB transaction. A stale revision returns `409`; missing or unowned IDs return `404`. If transaction capability is unavailable, return `503` without partial deletion. The goal revision also advances for contribution mutations, protecting deletes against concurrent additions.
+
+All path IDs are validated ObjectIds; unknown body/query fields, malformed dates, future contribution dates, unsafe/over-precision/zero amounts and missing/invalid idempotency keys return `400`. Account and contribution limits return `409` when full. Contributions and goal totals use integer paise; amount strings are exact display conveniences. No client-supplied owner, total, progress or completion state is accepted.
 
 ## 5. HTTP Status Code & Error Reference
 
@@ -597,9 +660,9 @@ Verifies `razorpay_order_id + "|" + razorpay_payment_id` against `razorpay_signa
 | `201 Created` | Resource created | Registration, transaction creation. |
 | `400 Bad Request` | Validation / malformed input | Negative amount, `>2` decimals, invalid ObjectId, `category.type !== type`, `startDate > endDate`. |
 | `401 Unauthorized` | Unauthenticated / expired | Missing/expired `token` cookie, invalid login credentials, wrong `currentPassword`. |
-| `403 Forbidden` | CSRF / origin failure | Missing or mismatched `X-CSRF-Token` header or disallowed `Origin`. |
+| `403 Forbidden` | Authorization / CSRF | Missing or mismatched `X-CSRF-Token`, disallowed `Origin`, or no active Pro membership for budgets or savings goals. |
 | `404 Not Found` | Missing or unowned resource | Unknown route, missing transaction ID, or ID owned by another user. |
-| `409 Conflict` | Duplicate unique resource | Registering an email that already exists. |
+| `409 Conflict` | Duplicate/limit/concurrency conflict | Duplicate resource, goal/contribution cap, conflicting idempotency-key reuse, or stale contribution revision. |
 | `429 Too Many Requests` | Rate limit triggered | Repeated auth attempts within window. |
 | `500 Internal Server Error` | Unexpected server failure | Unhandled exception (sanitized response; no stack trace exposed). |
 | `503 Service Unavailable` | Database unavailable | MongoDB connection down or timed out. |
@@ -622,8 +685,78 @@ Verifies `razorpay_order_id + "|" + razorpay_payment_id` against `razorpay_signa
 
 The following routes are intentionally **not** part of the MVP API specification:
 - `/api/income/*` and `/api/expenses/*` dedicated endpoints (unified under `/api/transactions`).
-- `/api/budgets/*` (Budget Management — Phase 2).
+- `/api/goals/*` (Savings Goals — not implemented by Phase 4D.1).
 - `POST/PATCH/DELETE /api/categories` (Custom Categories — Phase 2).
 - `/api/transactions/export` (CSV/PDF export — Phase 2).
 - `/api/test-checkout/*` (Razorpay Test Mode order creation & HMAC verification — immediate post-core-MVP).
 - Any subscription, billing, Google OAuth, or Guest session endpoints.
+## V3 profile photo management
+
+All routes require the authenticated session. Mutations also require a full account and the existing CSRF header.
+
+| Method | Route | Behavior |
+| --- | --- | --- |
+| POST | /api/users/profile-photo | Multipart field photo. Accepts still JPEG, PNG or WebP up to 5 MB and 4096 pixels per dimension. Returns the updated safe user DTO. |
+| GET | /api/users/profile-photo | Returns the current user's authenticated WebP avatar with private, no-store caching. |
+| DELETE | /api/users/profile-photo | Removes the current user's pointer and queues provider deletion. Returns the updated safe user DTO. |
+
+Uploads are decoded and re-encoded to a metadata-free 256 × 256 image. The DTO exposes hasProfilePhoto and an opaque profilePhotoRevision. Provider identifiers and delivery URLs remain server-side. Conflicting updates return 409, invalid images return 400, and provider failures return 503. Demo accounts cannot mutate photos.
+
+## Transaction safety extension
+
+- Transaction responses include `revision` and `deletedAt`. Existing records without these fields are treated as active at revision zero.
+- PATCH /api/transactions/:id accepts an optional integer `revision`. Corrections append timestamped before/after snapshots atomically. A stale revision returns 409.
+- DELETE /api/transactions/:id accepts an optional `revision` query parameter. It returns `deletedId`, `deletedAt` and the new revision.
+- GET /api/transactions/recently-deleted supports page and limit. Entries expire 30 days after deletion.
+- POST /api/transactions/:id/restore accepts an optional integer `revision` in a JSON body and returns the restored transaction.
+- GET /api/transactions/:id/history returns the owned correction history, newest first.
+- All routes require authentication. Mutations require CSRF protection. Active lists, summaries and exports exclude deleted records.
+- Expired entries are permanently removed by the server cleanup task. Restore is rejected after expiry even before cleanup runs.
+## Spending Reports
+
+Authenticated read-only endpoints return data for the current user. Both accept period=month with year and month, or period=year with year. Future periods and unknown parameters are rejected.
+
+| Method | Route | Behavior |
+| --- | --- | --- |
+| GET | /api/reports/spending | Returns UTC period metadata, current and previous totals in paise, category breakdown, trend buckets and comparisons. |
+| GET | /api/reports/spending/compare | Pro-only comparison of two monthly, yearly, or custom UTC periods. |
+| GET | /api/reports/spending/pdf-data | Pro-only bounded report data for client-side PDF generation; does not return a PDF file. |
+| GET | /api/reports/spending/export | Downloads the selected active transactions as CSV with formula-prefix protection. |
+
+Current periods include the current UTC day and compare against the equivalent elapsed days of the previous period. Zero-income savings rates and percentage changes with a zero baseline are null. Responses use no-store caching. CSV exports allow up to 10,000 rows and 10 requests per user per 15 minutes per server process. The report aggregation and transaction export query have a 10-second limit.
+
+## Pro PDF report export data
+
+`GET /api/reports/spending/pdf-data` requires authentication and an active server-verified Pro membership on every request. Free/expired members receive `403`. The endpoint is read-only, uses `Cache-Control: no-store`, and is limited to 10 requests per user per 15 minutes. It returns report data for client-side jsPDF generation; it does not create, upload or store a PDF. Existing report and CSV routes remain available under their existing access rules.
+
+The required report period query is `period=month&year=2026&month=12` or `period=year&year=2026`. `comparison` may be omitted or set to `none`, set to `previous` to compare with the service-defined prior month/year, or set to `custom` with all four inclusive UTC dates: `startDate`, `endDate`, `compareStartDate`, and `compareEndDate`. Custom comparisons reuse the existing comparison validation: valid calendar dates, equal durations, non-overlap, at most 366 days per period and no future dates. Unknown, incomplete, or conflicting parameters return `400`; future report periods return `400`.
+
+The response contains `generatedAtUtc`, `timezone: UTC`, and a bounded `report` object with period metadata/effective cutoff, integer-paise current/previous totals, report comparisons, category names/totals/count/share, and trend buckets. An optional `comparison` contains the existing comparison periods, totals, changes, category changes and deterministic insights. Only active transactions owned by the authenticated user contribute; corrections, soft deletion/restoration, UTC boundaries and fair partial-period cutoffs follow the existing services. No client-supplied owner ID, personal account identifiers, category IDs, raw transactions, transaction titles/notes or payment data are returned. Category labels are control-character-cleaned and capped at 100 characters; exports over 100 categories in either report/comparison return `413`. No collection or schema is added. The PDF renderer must use these server-derived values and must not recalculate financial totals. The endpoint has no effect on Free CSV export behavior or its independent rate limit.
+
+## Advanced Spending Comparisons (Pro)
+
+`GET /api/reports/spending/compare` requires authentication and an active server-verified Pro membership. Free and expired-Pro accounts receive `403`; it is read-only and returns `Cache-Control: no-store`. Strict query forms are `?period=month&year=2026&month=12`, `?period=year&year=2026`, or `?period=custom&startDate=2026-10-01&endDate=2026-10-31&compareStartDate=2026-08-31&compareEndDate=2026-09-30`. Custom dates are inclusive UTC calendar dates; both ranges must be valid, equal in duration, non-overlapping, no longer than 366 days each, and must not extend beyond UTC today. Database windows use half-open UTC boundaries. Month/year periods reuse the basic report's fair elapsed-day cutoff for an incomplete current period. Response periods include start, exclusive end, effective cutoff and incomplete flag; current/comparison totals and category values are integer paise. Percentage changes are `null` for zero baselines; savings-rate change is expressed in percentage points and is `null` if either rate is undefined. Money Left change is absolute paise. Category totals reconcile to expense totals, with unavailable category metadata labeled `Unknown category`. Up to three stable, factual insight codes are returned; they do not infer causes or predict outcomes. Only active, user-owned transactions are aggregated, so corrections appear at their corrected values, soft-deleted rows are excluded and restored rows are included once. Future periods/dates and unexpected parameters return `400`. The aggregation uses the existing transaction owner/date index and has a 10-second server execution limit; no comparison data is persisted.
+## AI Money Guide Foundation
+
+The rule-based foundation currently exposes one authenticated, read-only guidance operation. All guidance is scoped to the signed-in user and excludes soft-deleted transactions. No model provider is called and these requests do not consume AI response quota.
+
+| Method | Route | Behavior |
+| --- | --- | --- |
+| POST | /api/money-guide/guidance | Accepts one of `askAi` (displayed as Ask Money Guide), `spendingInsights`, `budgetPlanner`, `purchaseAssistant`, `savingsPlanner`, or `monthlyReview`. Uses CSRF protection and a per-user request rate limit. |
+
+Budget, purchase and savings amounts are submitted as positive rupee decimal strings with at most two fractional digits; the backend converts them to integer paise. Purchase Assistant may also accept an optional `comparisonAmount`; both prices are evaluated against the same recorded and upcoming totals. Savings months must be 1–120. Ask Money Guide uses the internal `askAi` request value and accepts a question up to 300 characters. Local intent detection routes only clear purchase, spending, money-left, budgeting, savings and monthly-review questions to the existing calculation services. Rupee amounts in questions accept valid Indian comma grouping and at most two decimal places. Ambiguous, unsupported or incomplete questions return a clarification response without querying transaction aggregates. The question is never sent to Gemini or stored. UTC calendar boundaries apply. The response labels recorded facts, estimates and assumptions and uses `Cache-Control: no-store`.
+
+The endpoint returns effective Free/Pro entitlement metadata (planned two/five AI responses per UTC day) but does not report usage or reserve quota. It does not dispatch to a provider.
+
+### Internal fictional conversation prototype (disabled by default)
+
+| Method | Route | Behavior |
+| --- | --- | --- |
+| POST | `/api/money-guide/chat/session` | Creates a development-only fictional chat for one of four approved scripts; the UI offers `expense-reduction`, `purchase-decisions`, and `savings-planning`. Returns its first developer-authored prompt plus opaque session/turn tokens. |
+| POST | `/api/money-guide/chat/turn` | Submits either an approved `scriptedTurnId` (eligible for Gemini subject to existing gates) or a `question` (local rule-based path only), together with the server-issued session and turn token. |
+| GET | `/api/money-guide/chat/conversations?limit=20&before=<id>` | Lists the authenticated account's conversations with an owner-scoped cursor page (1–20 items). |
+| POST | `/api/money-guide/chat/conversations/:conversationId/resume` | Reopens an owned transcript and issues fresh in-memory continuation tokens. |
+| DELETE | `/api/money-guide/chat/conversations/:conversationId` | Permanently deletes one owned conversation. |
+| DELETE | `/api/money-guide/chat/conversations` | Permanently deletes all conversations belonging to the authenticated account. |
+
+All chat-history endpoints require authentication and the internal route gate (`NODE_ENV=development`, `MONEY_GUIDE_CHAT_INTERNAL_ENABLED=true`, and loopback socket peer); otherwise they return 404. Mutations require CSRF. Reads, resume, append and deletion always scope by authenticated owner. History uses bounded per-user storage and pagination documented in `DATABASE.md`; demo history expires with the temporary account. The selected topic and fictional scenario are server-owned. A scripted turn accepts only its expected server-defined turn ID; a user-entered `question` is handled locally and cannot dispatch Gemini. Conversations persist in MongoDB; Gemini context remains bounded and canonical. Sessions are held in bounded process memory for at most 15 minutes and resume issues fresh tokens. A follow-up must use the same authenticated account and proceed in order. Gemini dispatch additionally requires the existing verified nonzero application cap and atomic user/provider quota reservation; while that gate is disabled, scripted prompts return deterministic rule-based fallback. No public Gemini dispatch is enabled.

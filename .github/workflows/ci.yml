@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUPEEFLOW_TEST_MONGOD: /usr/bin/mongod
+      RAZORPAY_KEY_ID: ''
+      RAZORPAY_KEY_SECRET: ''
+      GEMINI_API_KEY: ''
+      CLOUDINARY_URL: ''
+      MONEY_GUIDE_CHAT_INTERNAL_ENABLED: 'false'
+      AI_GLOBAL_DAILY_LIMIT: '0'
+      AI_GLOBAL_DAILY_LIMIT_VERIFIED: 'false'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+
+      - name: Install client dependencies from lockfile
+        working-directory: client
+        run: npm ci
+
+      - name: Install server dependencies from lockfile
+        working-directory: server
+        run: npm ci
+
+      - name: Install MongoDB Community Server for isolated tests
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates curl gnupg
+          sudo install -d -m 0755 /usr/share/keyrings
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc | sudo gpg --dearmor --batch --yes -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo "deb [ arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y mongodb-org-server
+          mongod --version
+
+      - name: Run frontend tests
+        working-directory: client
+        run: npm test
+
+      - name: Run backend suite on guarded disposable MongoDB
+        run: npm run test:server:local
+
+      - name: Build frontend for production
+        working-directory: client
+        run: npm run build

@@ -6,13 +6,14 @@
   "description": "Frontend React SPA for RupeeFlow Expense Tracker",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node ../scripts/run-node24.cjs node_modules/vite/bin/vite.js build --configLoader native",
     "preview": "vite preview",
-    "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test": "node ../scripts/run-node24.cjs node_modules/vitest/vitest.mjs run --configLoader native",
+    "test:e2e": "node ../scripts/run-node24.cjs ../scripts/local-e2e.cjs"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.5.1",
+    "jspdf": "^4.2.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-redux": "^9.2.0",
@@ -29,6 +30,9 @@
     "postcss": "^8.5.1",
     "tailwindcss": "^3.4.17",
     "vite": "^6.1.0",
-    "vitest": "^3.0.5"
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

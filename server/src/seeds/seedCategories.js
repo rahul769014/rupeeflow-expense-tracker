@@ -28,7 +28,7 @@ function buildUtcMonthDate(monthOffset, preferredDay, referenceDate = new Date()
   return new Date(Date.UTC(targetYear, targetMonth, safeDay));
 }
 
-function buildDemoTransactions(categoryMap, userId, referenceDate = new Date()) {
+export function buildDemoTransactions(categoryMap, userId, referenceDate = new Date()) {
   const entries = [
     // Previous month
     {

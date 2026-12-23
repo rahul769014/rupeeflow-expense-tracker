@@ -2,10 +2,10 @@
 
 RupeeFlow is a full-stack personal expense and income tracker built with the MERN stack, featuring integer-paise monetary precision, interactive cash-flow and category analytics, responsive mobile-first layouts, and cross-origin cookie/CSRF authentication.
 
-## Live Deployment
+## Previously configured deployment URLs (not verified for this release)
 
-- **Live App (Vercel):** https://rupeeflow-expense-tracker.vercel.app
-- **Backend Health API (Render):** https://rupeeflow-expense-tracker.onrender.com/api/health
+- **App URL:** https://rupeeflow-expense-tracker.vercel.app
+- **Backend health URL:** https://rupeeflow-expense-tracker.onrender.com/api/health
 
 ### One-Click Demo Account
 
@@ -24,11 +24,11 @@ Visitors and recruiters can click **Try Demo Account** on the `/login` page (or 
 - **Cross-Origin CSRF Protection:** Double-submit `csrfToken` cookie + `X-CSRF-Token` / `X-XSRF-Token` header verification with `Origin`/`Referer` allow-listing and in-memory CSRF token synchronization.
 - **Income & Expense CRUD:** Add, view details, edit, and delete transactions through accessible modal workflows with inline field validation.
 - **Search, Filtering, Sorting & Pagination:** Filter ledger entries by search keyword, type (`income` / `expense`), category, payment method (`Digital / UPI` / `Cash`), and date range, with server-side sorting and pagination.
-- **Dashboard Analytics:** Exact integer-paise (`amountPaise`) aggregations powering KPI cards (`Total Balance`, `Total Income`, `Total Expenses`), a 6-month `Monthly Cash Flow` grouped bar chart, a `Category Breakdown` SVG donut chart, and `Recent Transactions`.
-- **RupeeFlow Pro 30-Day Renewable Subscription (Razorpay Test Mode):** Dedicated `/upgrade` Free vs. Pro comparison page with live 30-day countdown timer and expiry/renewal banners, `/upgrade/checkout` split-panel Razorpay Standard Checkout (`https://checkout.razorpay.com/v1/checkout.js`) with UPI/Card/NetBanking tabs, `/payments` Monthly Razorpay Invoices page with GST receipt preview modal, server-side order creation (`POST /api/payments/create-order`), HMAC-SHA256 signature verification (`POST /api/payments/verify`), `GET /api/payments/history`, `Payment` persistence, and automatic 30-day expiry + renewal handling.
+- **Home Dashboard:** Exact integer-paise (`amountPaise`) monthly Money Left, Money Received and Money Spent summaries, spending categories and recent transactions, with a financial privacy toggle.
+- **RupeeFlow Pro (Razorpay Test Mode):** ₹199 for 30 days, one-time payment with manual renewal and no automatic charges. Checkout uses Razorpay-hosted payment methods. Payment History and eligible paid payments have printable/downloadable demo receipts; these are not GST invoices or tax receipts. Implemented Pro features include Category-wise Budgets, Savings Goals, Advanced Spending Comparisons, and PDF report export.
 - **Account Settings Hub (`/settings`):** Profile & password management, current plan & Razorpay payment history table, one-click CSV transaction export, Indian numbering currency display, and a `RESET`-confirmed Danger Zone to clear user transactions.
-- **Responsive Mobile-First UI:** Cleanly stacked mobile transaction cards (`< 640px`), responsive header and drawer navigation, and zero horizontal overflow down to `375px` viewports.
-- **Cold-Start Awareness:** Built-in 3-second request tracker displays a `"Waking up server, please wait..."` status indicator during Render free-tier cold starts.
+- **Responsive V3 UI:** Responsive desktop sidebar and mobile bottom navigation, with core layouts verified down to 320px.
+- **Service readiness:** The guarded local launcher checks backend health, frontend availability and CSRF readiness before opening the local app. Hosted cold-start behavior is deployment-specific and has not been verified in this release.
 
 ---
 
@@ -36,7 +36,7 @@ Visitors and recruiters can click **Try Demo Account** on the `/login` page (or 
 
 - **Frontend:** React 19, Vite, Redux Toolkit, React Router (`createBrowserRouter`), Tailwind CSS
 - **Backend:** Node.js, Express.js, Mongoose (MongoDB ODM), Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`
-- **Database:** MongoDB Atlas
+- **Database:** MongoDB (guarded persistent local replica set for development; MongoDB Atlas is a production deployment target that requires separate verification)
 - **Testing:** Vitest, Supertest, React Testing Library
 - **Hosting:** Vercel (`client/`) + Render (`server/`)
 
@@ -44,8 +44,8 @@ Visitors and recruiters can click **Try Demo Account** on the `/login` page (or 
 
 ## Architecture & Security Highlights
 
-- **Cross-Origin Vercel ↔ Render Cookies:** Express trusts the Render reverse proxy (`app.set('trust proxy', 1)`), and production cookies (`token` and `csrfToken`) enforce `SameSite=None; Secure` (while local development defaults to `SameSite=Lax; Secure=false`).
-- **In-Memory CSRF Synchronization:** Because cross-origin frontends on `.vercel.app` cannot read `.onrender.com` cookies via `document.cookie`, `/api/auth/csrf-token`, `/api/auth/csrf`, `/api/auth/me`, `/api/auth/login`, and `/api/auth/register` return `csrfToken` in JSON; `apiClient.js` caches it in memory and attaches `X-CSRF-Token` on all mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) with `credentials: 'include'`.
+- **Proxy and cookies:** Configure a bounded `TRUST_PROXY` value that matches the actual trusted deployment ingress; never assume a fixed proxy hop. Production cookies require HTTPS and secure cookie settings; local development uses the guarded local configuration.
+- **CSRF Protection:** The frontend obtains CSRF state through the app API and attaches the CSRF header to state-changing requests while sending cookies. Keep explicit origin allow-lists and verify actual cookie behavior in each hosted preview.
 - **Strict Ownership Isolation:** Every transaction read, update, deletion, and aggregation is strictly scoped to `userId: req.user.id` derived from the verified `HttpOnly` JWT cookie.
 - **Integer Paise Accounting:** Monetary values are validated as decimal strings (max 2 decimal places) and stored as integer `amountPaise` to eliminate floating-point drift.
 
@@ -55,84 +55,67 @@ Visitors and recruiters can click **Try Demo Account** on the `/login` page (or 
 
 ### Prerequisites
 
-- Node.js 18+
-- MongoDB Atlas connection string (or local MongoDB instance)
+- Node.js **24.x**. The root, client and server pin Node 24.24.0 in `.nvmrc`; package manifests require Node 24.x. Build/test wrappers enforce the verified portable 24.24.0 runtime on Windows and the native Node 24 runtime on Linux/macOS/hosting platforms.
+- Windows PowerShell users must invoke npm as `npm.cmd` (PowerShell may block `npm.ps1`). Linux/macOS users use native `npm`.
+- Local guarded development is Windows-specific. Standard dependency installation, frontend tests and production builds use native npm/Node 24 on supported platforms; the guarded Windows launcher remains a separate local-data workflow.
+- The portable runtime lives under ignored `work/tools/node-v24.24.0-win-x64`; no global PATH change is made. `Start-RupeeFlow.cmd` selects it automatically. For installs or direct development commands in PowerShell, run from the project root:
+  ```powershell
+  $rfNode = Join-Path (Get-Location) 'work\tools\node-v24.24.0-win-x64'
+  if (!(Test-Path (Join-Path $rfNode 'node.exe'))) { throw 'Portable Node 24.24.0 missing' }
+  $env:PATH = "$rfNode;$env:PATH"
+  if ((node --version) -ne 'v24.24.0') { throw 'Wrong Node runtime' }
+  ```
+- On Windows, test/build scripts verify and invoke this exact portable runtime automatically; they fail rather than falling back to system Node 26. On Linux/macOS, the same scripts require the invoking native Node major version to be 24 and use that executable without reading `work/`.
+- The machine-specific guarded local MongoDB configuration, original MongoDB binary/storage, and required environment files must already be provisioned. Do not substitute Atlas, initialize a replacement database, run seed/reset commands, or start the backend/Vite directly.
+- The portable Node archive and `.env.local-dev.json` are intentionally Git-ignored. A fresh clone does not include the MongoDB binary, private storage/backup paths or local environment files; provision a separate local setup using the guarded configuration process. Never copy this machine's config or database into GitHub. Standard frontend builds/tests do not use these files.
+- **Backend test prerequisites:** `npm run test:server:local` starts a disposable replica in a generated temporary directory. Windows uses its existing guarded local MongoDB binary configuration. Linux/macOS use `RUPEEFLOW_TEST_MONGOD=/absolute/path/to/mongod` or a `mongod` executable on `PATH`; the suite does not connect to a persistent/developer database. E2E tests use the same isolated binary and need Playwright Chromium on Linux/macOS (`npx playwright install chromium`). Windows keeps its existing Microsoft Edge workflow.
 
-### 1. Backend (`server/`)
+### Install project dependencies
 
-```bash
-cd server
-npm install
-cp .env.example .env
-```
+On Windows, first select the portable runtime as above. Then install only from the existing lockfiles (use `npm ci` instead of `npm.cmd ci` on Linux/macOS):
 
-Configure `server/.env` (for local HTTP development):
+    cd client
+    npm.cmd ci
+    cd ../server
+    npm.cmd ci
+    cd ..
 
-```env
-NODE_ENV=development
-PORT=5000
-MONGO_URI=mongodb+srv://<username>:<password>@<cluster-url>/rupeeflow_dev?retryWrites=true&w=majority
-JWT_SECRET=replace_with_a_strong_random_secret_at_least_32_characters
-JWT_EXPIRES_IN=7d
-CLIENT_URL=http://localhost:5173
-COOKIE_SAME_SITE=lax
-RAZORPAY_KEY_ID=rzp_test_your_key_id
-RAZORPAY_KEY_SECRET=your_key_secret
-```
+Do not copy machine credentials into documentation or Git. Use the `.env.example` files only to understand variable names and safe placeholders. They are not runnable production configurations: replace every placeholder privately, set a topology-correct `TRUST_PROXY`, and keep dispatch/payment credentials in the appropriate private service environment. The actual local guard/config and `.env` files remain private and Git-ignored.
 
-Seed categories + demo user and start the backend:
+### Start the guarded local stack
 
-```bash
-npm run seed
-npm run dev
-```
+Use the persistent launcher in the repository root:
 
-### 2. Frontend (`client/`)
+    .\Start-RupeeFlow.cmd
 
-```bash
-cd client
-npm install
-cp .env.example .env
-```
+It runs the existing guarded npm.cmd run dev:local workflow, validates the original database identity and protected ports, and opens the site after health, frontend and CSRF readiness succeed. Keep its Command Prompt window open. For a foreground PowerShell session, use npm.cmd run dev:local from the root. Do not run the retired server dev command, direct backend/Vite commands, or seed scripts.
 
-Configure `client/.env` (for local Vite proxy):
-
-```env
-VITE_API_BASE_URL=/api
-VITE_RAZORPAY_KEY_ID=rzp_test_your_key_id
-```
-
-Start the frontend dev server:
-
-```bash
-npm run dev
-```
-
-Open http://localhost:5173 in your browser.
+The local site is normally http://127.0.0.1:5199/; the API is proxied through port 5102 and the guarded local MongoDB replica uses port 27029. Follow AGENTS.md for ownership-aware stop and recovery steps.
 
 ---
 
-## Testing Razorpay Checkout (Test Mode)
+## Razorpay Test Mode
 
-1. Sign in (or click **Try Demo Account** on `/login`).
-2. Click **Upgrade to Pro** in the sidebar (or **Upgrade to Pro (₹199)** on `/dashboard`) to open `/upgrade`, then click **⚡ Pay with Razorpay** to enter `/upgrade/checkout` and click **🔒 Pay ₹199.00 Now**.
-3. In the Razorpay Test Mode modal, choose **UPI** and enter `success@razorpay` to complete a simulated ₹199 payment without real charges.
-4. The backend verifies `razorpay_order_id|razorpay_payment_id` via HMAC-SHA256, records the `Payment`, sets `isPro: true`, and redirects to `/payments` where you can inspect Monthly Razorpay Invoices and GST Tax Receipts.
+RupeeFlow checkout is restricted to Razorpay **Test Mode** in local testing. The product is ₹199 for 30 days with manual renewal; it does not charge automatically. The hosted checkout collects payment details. Do not enter real card, bank, UPI, wallet, EMI or Pay Later credentials, and do not switch to Live Mode. Use only the current official Razorpay Test Mode details when explicitly testing checkout.
+
+A payment becomes Pro only after server-side verification. Pending payments can be rechecked; only verified paid payments can produce a demo receipt. Receipts are not GST invoices and do not assert tax calculations. No live payment configuration or public Gemini dispatch is enabled by this local guide.
 
 ---
 
 ## Verification Commands
 
-```bash
-# Backend unit & integration tests (uses isolated rupeeflow_test DB)
-cd server
-npm test
+```powershell
+# Guarded backend suite against its isolated disposable replica (all platforms)
+npm.cmd run test:server:local
 
-# Frontend unit & component tests + production build
+# Frontend suite and production build (all platforms, native Node 24 outside Windows)
 cd client
-npm test
-npm run build
+npm.cmd test
+npm.cmd run build
+cd ..
 
-# Playwright end-to-end tests against live Vercel + Render deployment
-npm run test:e2e
+# Isolated Playwright end-to-end tests with disposable synthetic data
+npm.cmd run test:e2e:local
 ```
+
+On Linux/macOS, replace `npm.cmd` with `npm`. For a clean Vercel frontend project rooted at `client/`, use Node.js `24.x`, install from `client/package-lock.json`, and run `npm run build`. Render should select Node.js `24.x` and install/run the backend from `server/`; production service settings and secrets must be configured separately. These commands do not configure or deploy either host.

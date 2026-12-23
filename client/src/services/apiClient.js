@@ -10,11 +10,12 @@ let slowRequestTimer = null;
 let isSlowServerNotified = false;
 
 export class ApiError extends Error {
-  constructor(message, status, errors = []) {
+  constructor(message, status, errors = [], transient = false) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.errors = errors;
+    this.transient = transient;
   }
 }
 
@@ -94,13 +95,18 @@ export async function ensureCsrfToken(forceRefresh = false) {
     }
   }
 
-  const response = await trackedFetch(`${API_BASE_URL}/auth/csrf-token`, {
-    method: 'GET',
-    credentials: 'include',
-  });
+  let response;
+  try {
+    response = await trackedFetch(`${API_BASE_URL}/auth/csrf-token`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+  } catch {
+    throw new ApiError('Unable to reach server. Please check your connection.', 0, [], true);
+  }
 
   if (!response.ok) {
-    throw new ApiError('Failed to initialize security token', response.status);
+    throw new ApiError('Failed to initialize security token', response.status, [], response.status >= 500);
   }
 
   const payload = await response.json();
@@ -116,8 +122,9 @@ export async function ensureCsrfToken(forceRefresh = false) {
  */
 export async function apiRequest(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(options.headers || {}),
   };
 
@@ -136,11 +143,13 @@ export async function apiRequest(path, options = {}) {
       method,
       credentials: 'include',
       headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: options.body === undefined ? undefined : isFormData ? options.body : JSON.stringify(options.body),
     });
   } catch {
-    throw new ApiError('Unable to reach server. Please check your connection.', 0);
+    throw new ApiError('Unable to reach server. Please check your connection.', 0, [], true);
   }
+
+  if (response.ok && options.responseType === 'blob') return response.blob();
 
   let payload = null;
   try {
@@ -162,9 +171,11 @@ export async function apiRequest(path, options = {}) {
       unauthorizedHandler();
     }
 
-    const message = payload?.message || 'Request failed. Please try again.';
+    const transient = response.status >= 500 && (!payload || [502, 503, 504].includes(response.status));
+    const message = payload?.message || (response.status >= 500
+      ? 'Server temporarily unavailable. Please try again.' : 'Request failed. Please try again.');
     const errors = Array.isArray(payload?.errors) ? payload.errors : [];
-    throw new ApiError(message, response.status, errors);
+    throw new ApiError(message, response.status, errors, transient);
   }
 
   return payload;

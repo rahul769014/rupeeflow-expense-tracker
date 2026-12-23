@@ -148,7 +148,9 @@ describe('Security, validation, CSRF, rate-limit, and error handling', () => {
   });
 
   it('enables trust proxy and enforces production cookie and CLIENT_URL normalization', () => {
-    expect(app.get('trust proxy')).toBe(1);
+    // The test runtime has no explicit TRUST_PROXY topology; it must not inherit
+    // the former unconditional one-hop production trust.
+    expect(app.get('trust proxy')).toBe(false);
 
     const prevNodeEnv = process.env.NODE_ENV;
     const prevClientUrl = process.env.CLIENT_URL;

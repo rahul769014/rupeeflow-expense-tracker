@@ -8,6 +8,7 @@ import {
 } from '../../store/slices/transactionSlice.js';
 import { closeTransactionModal, showToast } from '../../store/slices/uiSlice.js';
 import { paiseToDecimalInput } from '../../utils/formatCurrency.js';
+import { CorrectionPreview } from './CorrectionPreview.jsx';
 import { getTodayDateInputValue, toDateInputValue } from '../../utils/formatDate.js';
 import { validateTransactionForm } from '../../utils/transactionValidation.js';
 import { Button } from '../common/Button.jsx';
@@ -31,6 +32,8 @@ export function TransactionFormModal() {
   const [date, setDate] = useState(getTodayDateInputValue());
   const [paymentMethod, setPaymentMethod] = useState('');
   const [note, setNote] = useState('');
+  const [showNote, setShowNote] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [localErrors, setLocalErrors] = useState({});
 
   useEffect(() => {
@@ -44,6 +47,8 @@ export function TransactionFormModal() {
 
     dispatch(clearTransactionMutationError());
     setLocalErrors({});
+    setPreview(null);
+    setShowNote(mode === 'edit' && Boolean(transaction?.note));
 
     if (mode === 'edit' && transaction) {
       setType(transaction.type || 'expense');
@@ -70,6 +75,7 @@ export function TransactionFormModal() {
   );
 
   const handleClose = useCallback(() => {
+    setPreview(null);
     dispatch(clearTransactionMutationError());
     dispatch(closeTransactionModal());
   }, [dispatch]);
@@ -106,11 +112,11 @@ export function TransactionFormModal() {
         note: note.trim(),
       };
 
-      const result = await dispatch(updateTransaction({ id: transaction.id, updates }));
-      if (updateTransaction.fulfilled.match(result)) {
-        dispatch(showToast({ type: 'success', message: 'Transaction updated successfully.' }));
-        handleClose();
-      }
+      const [whole, fraction = ''] = cleanAmount.split('.');
+      const amountPaise = Number(whole || 0) * 100 + Number(fraction.padEnd(2, '0'));
+      setPreview({ updates: { ...updates, revision: transaction.revision ?? 0 }, after: {
+        ...updates, amountPaise,
+      } });
       return;
     }
 
@@ -133,6 +139,15 @@ export function TransactionFormModal() {
     }
   };
 
+  const confirmCorrection = async () => {
+    if (!preview || !transaction) return;
+    const result = await dispatch(updateTransaction({ id: transaction.id, updates: preview.updates }));
+    if (updateTransaction.fulfilled.match(result)) {
+      dispatch(showToast({ type: 'success', message: 'Transaction corrected successfully.' }));
+      handleClose();
+    }
+  };
+
   const formId = useId();
   const titleInputId = `${formId}-title`;
   const amountInputId = `${formId}-amount`;
@@ -140,14 +155,18 @@ export function TransactionFormModal() {
   const dateInputId = `${formId}-date`;
   const methodSelectId = `${formId}-method`;
   const noteInputId = `${formId}-note`;
+  const reviewing = Boolean(preview && transaction && mode === 'edit');
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title={mode === 'edit' ? 'Edit Transaction' : 'Add Transaction'}
+      title={reviewing ? 'Review correction' : mode === 'edit' ? 'Correct Transaction' : type === 'income' ? 'Add income' : 'Add expense'}
       footer={
-        <>
+        reviewing ? <>
+          <Button variant="secondary" onClick={() => setPreview(null)} disabled={mutating}>Back</Button>
+          <Button onClick={confirmCorrection} loading={mutating}>Confirm correction</Button>
+        </> : <>
           <Button variant="secondary" onClick={handleClose} disabled={mutating}>
             Cancel
           </Button>
@@ -155,28 +174,30 @@ export function TransactionFormModal() {
             {mutating
               ? 'Saving...'
               : mode === 'edit'
-                ? 'Update Transaction'
-                : 'Save Transaction'}
+                ? 'Preview correction'
+                : 'Save ' + type}
           </Button>
         </>
       }
     >
+      {reviewing ? <><StatusBanner variant="error" message={mutationError} />
+        <CorrectionPreview before={{ ...transaction, categoryId: transaction.category?.id }}
+          after={preview.after} categories={categories} /></> :
       <form id={formId} className="p-6 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
         <StatusBanner variant="error" message={mutationError} />
 
         {/* Segmented Toggle Switch: Expense vs Income */}
         <div
-          role="radiogroup"
           aria-label="Transaction type"
-          className="grid grid-cols-2 gap-1.5 p-1 rounded bg-surface-subtle border border-outline-variant"
+          role="group"
+          className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-surface-subtle border border-outline-variant"
         >
           <button
             type="button"
-            role="radio"
-            aria-checked={type === 'expense'}
+            aria-pressed={type === 'expense'}
             onClick={() => handleTypeSwitch('expense')}
             className={[
-              'py-2 px-4 rounded font-label text-label-lg transition-colors duration-state-change cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+              'min-h-11 py-2 px-4 rounded-lg font-label text-label-lg transition-colors duration-state-change cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               type === 'expense'
                 ? 'bg-expense-container text-on-expense-container border border-expense/30 shadow-sm'
                 : 'text-on-surface-variant hover:text-on-surface',
@@ -186,11 +207,10 @@ export function TransactionFormModal() {
           </button>
           <button
             type="button"
-            role="radio"
-            aria-checked={type === 'income'}
+            aria-pressed={type === 'income'}
             onClick={() => handleTypeSwitch('income')}
             className={[
-              'py-2 px-4 rounded font-label text-label-lg transition-colors duration-state-change cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+              'min-h-11 py-2 px-4 rounded-lg font-label text-label-lg transition-colors duration-state-change cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               type === 'income'
                 ? 'bg-income-container text-on-income-container border border-income/30 shadow-sm'
                 : 'text-on-surface-variant hover:text-on-surface',
@@ -218,7 +238,7 @@ export function TransactionFormModal() {
               if (localErrors.title) setLocalErrors((prev) => ({ ...prev, title: '' }));
             }}
             className={[
-              'w-full rounded border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2',
+              'w-full rounded-xl border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2',
               getFieldError('title')
                 ? 'border-expense focus:border-expense focus:ring-expense/20'
                 : 'border-outline-variant focus:border-primary focus:ring-primary/20',
@@ -257,7 +277,7 @@ export function TransactionFormModal() {
                   if (localErrors.amount) setLocalErrors((prev) => ({ ...prev, amount: '' }));
                 }}
                 className={[
-                  'w-full rounded border bg-surface-card pl-8 pr-3.5 py-2.5 font-body text-body-md text-on-surface tabular-nums placeholder:text-on-surface-variant focus:outline-none focus:ring-2',
+                  'w-full rounded-xl border bg-surface-card pl-8 pr-3.5 py-2.5 font-body text-body-md text-on-surface tabular-nums placeholder:text-on-surface-variant focus:outline-none focus:ring-2',
                   getFieldError('amount')
                     ? 'border-expense focus:border-expense focus:ring-expense/20'
                     : 'border-outline-variant focus:border-primary focus:ring-primary/20',
@@ -287,7 +307,7 @@ export function TransactionFormModal() {
                 }
               }}
               className={[
-                'w-full rounded border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface focus:outline-none focus:ring-2',
+                'w-full rounded-xl border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface focus:outline-none focus:ring-2',
                 getFieldError('categoryId')
                   ? 'border-expense focus:border-expense focus:ring-expense/20'
                   : 'border-outline-variant focus:border-primary focus:ring-primary/20',
@@ -325,7 +345,7 @@ export function TransactionFormModal() {
                 if (localErrors.date) setLocalErrors((prev) => ({ ...prev, date: '' }));
               }}
               className={[
-                'w-full rounded border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface tabular-nums focus:outline-none focus:ring-2',
+                'w-full rounded-xl border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface tabular-nums focus:outline-none focus:ring-2',
                 getFieldError('date')
                   ? 'border-expense focus:border-expense focus:ring-expense/20'
                   : 'border-outline-variant focus:border-primary focus:ring-primary/20',
@@ -353,7 +373,7 @@ export function TransactionFormModal() {
                   setLocalErrors((prev) => ({ ...prev, paymentMethod: '' }));
                 }
               }}
-              className="w-full rounded border border-outline-variant bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-xl border border-outline-variant bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             >
               <option value="">Not specified</option>
               <option value="Digital / UPI">Digital / UPI</option>
@@ -363,7 +383,13 @@ export function TransactionFormModal() {
         </div>
 
         {/* Optional Note */}
-        <div className="flex flex-col gap-1.5">
+        <button type="button" aria-expanded={showNote} aria-controls={noteInputId + '-section'}
+          onClick={() => setShowNote(!showNote)}
+          className="flex min-h-11 items-center gap-2 self-start rounded-xl px-2 font-label text-label-lg text-primary focus-visible:ring-2 focus-visible:ring-primary">
+          <span className="material-symbols-outlined" aria-hidden="true">{showNote ? 'expand_less' : 'expand_more'}</span>
+          {showNote ? 'Hide note' : 'Add a note (optional)'}
+        </button>
+        {showNote && <div id={noteInputId + '-section'} className="flex flex-col gap-1.5">
           <label htmlFor={noteInputId} className="font-label text-label-md text-on-surface">
             Note <span className="text-on-surface-variant font-normal">(Optional)</span>
           </label>
@@ -380,7 +406,7 @@ export function TransactionFormModal() {
               if (localErrors.note) setLocalErrors((prev) => ({ ...prev, note: '' }));
             }}
             className={[
-              'w-full rounded border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2',
+              'w-full rounded-xl border bg-surface-card px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2',
               getFieldError('note')
                 ? 'border-expense focus:border-expense focus:ring-expense/20'
                 : 'border-outline-variant focus:border-primary focus:ring-primary/20',
@@ -391,8 +417,8 @@ export function TransactionFormModal() {
               {getFieldError('note')}
             </p>
           )}
-        </div>
-      </form>
+        </div>}
+      </form>}
     </Modal>
   );
 }

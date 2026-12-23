@@ -46,6 +46,25 @@ describe('authSlice & Redux store', () => {
     });
   });
 
+  it('deduplicates concurrent session hydration requests', async () => {
+    let resolveRequest;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () => new Promise((resolve) => { resolveRequest = resolve; })
+    );
+    const store = createAppStore();
+
+    const first = store.dispatch(fetchCurrentUser());
+    const duplicate = store.dispatch(fetchCurrentUser());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveRequest(createJsonResponse({
+      success: true,
+      data: { user: { id: 'synthetic-user', name: 'Synthetic', email: 'synthetic@example.test' } },
+    }));
+    await Promise.all([first, duplicate]);
+    expect(store.getState().auth.authStatus).toBe('authenticated');
+  });
+
   it('marks authStatus as unauthenticated when /api/auth/me returns 401 without setting expired toast', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       createJsonResponse({ success: false, message: 'Authentication required' }, 401)
@@ -73,8 +92,6 @@ describe('authSlice & Redux store', () => {
           data: { user: { id: 'u1', name: 'Arjun', email: 'arjun@example.com' } },
         })
       )
-      // forced csrf refresh after login
-      .mockResolvedValueOnce(createJsonResponse({ success: true, data: { csrfToken: 'csrf-2' } }))
       // PATCH /api/users/profile
       .mockResolvedValueOnce(
         createJsonResponse({
@@ -96,7 +113,7 @@ describe('authSlice & Redux store', () => {
     expect(store.getState().auth.isAuthenticated).toBe(false);
     expect(store.getState().auth.authStatus).toBe('unauthenticated');
     expect(store.getState().auth.user).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('stores fieldErrors when registration fails with 400', async () => {

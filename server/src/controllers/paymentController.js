@@ -2,6 +2,7 @@ import { HTTP_STATUS } from '../constants/httpStatus.js';
 import {
   createProOrder,
   listUserPayments,
+  reconcileProPayment,
   verifyProPayment,
 } from '../services/paymentService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -21,7 +22,21 @@ export const verifyPayment = asyncHandler(async (req, res) => {
 
   return res.status(HTTP_STATUS.OK).json({
     success: true,
-    message: 'Welcome to RupeeFlow Pro!',
+    message: result.status === 'paid' ? 'Payment verified' : 'Payment status checked',
+    data: result,
+  });
+});
+
+export const reconcilePayment = asyncHandler(async (req, res) => {
+  const result = await reconcileProPayment(
+    req.user.id,
+    req.validated.params.orderId,
+    req.validated.body.checkoutClosed
+  );
+
+  return res.status(HTTP_STATUS.OK).json({
+    success: true,
+    message: 'Payment status checked',
     data: result,
   });
 });

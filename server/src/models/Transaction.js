@@ -69,6 +69,14 @@ const transactionSchema = new mongoose.Schema(
       maxlength: [500, 'Note must not exceed 500 characters'],
       default: '',
     },
+    deletedAt: { type: Date, default: null },
+    revision: { type: Number, default: 0, min: 0 },
+    correctionHistory: [{
+      _id: false,
+      at: { type: Date, required: true },
+      before: { type: mongoose.Schema.Types.Mixed, required: true },
+      after: { type: mongoose.Schema.Types.Mixed, required: true },
+    }],
   },
   {
     timestamps: true,
@@ -83,7 +91,12 @@ transactionSchema.index(
   { userId: 1, paymentMethod: 1, date: -1 },
   { partialFilterExpression: { paymentMethod: { $exists: true } } }
 );
-transactionSchema.index({ userId: 1, amountPaise: -1 });
+transactionSchema.index(
+  { userId: 1, amountPaise: -1, _id: -1 },
+  { partialFilterExpression: { deletedAt: null } }
+);
+transactionSchema.index({ userId: 1, deletedAt: -1 });
+transactionSchema.index({ deletedAt: 1 }, { sparse: true });
 
 const Transaction = mongoose.model('Transaction', transactionSchema);
 

@@ -1,7 +1,10 @@
 import { toDateInputValue } from './formatDate.js';
 
 function escapeCsvCell(value) {
-  const str = String(value ?? '');
+  const raw = String(value ?? '');
+  // Spreadsheet programs can interpret formula prefixes even inside quoted CSV cells.
+  const dangerous = /^[\s\u0000-\u001f\u007f-\u009f]*[=+\-@]/u.test(raw) || /^[\t\r\n]/.test(raw);
+  const str = dangerous ? "'" + raw : raw;
   const escaped = str.replace(/"/g, '""');
   return `"${escaped}"`;
 }

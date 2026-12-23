@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RouterProvider } from 'react-router-dom';
 import { Toast } from './components/common/Toast.jsx';
+import { PageLoader } from './components/common/PageLoader.jsx';
 import { router } from './router/router.jsx';
 import { ensureCsrfToken, setSlowServerHandler } from './services/apiClient.js';
 import { fetchCurrentUser } from './store/slices/authSlice.js';
@@ -44,7 +45,7 @@ function App() {
           </span>
         </div>
       )}
-      <RouterProvider router={router} />
+      <RouterProvider router={router} fallbackElement={<PageLoader label="Loading RupeeFlow…" />} />
       <Toast />
     </>
   );

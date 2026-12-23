@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import app from '../src/app.js';
-import { disconnectDB } from '../src/config/db.js';
+import { connectDB, disconnectDB } from '../src/config/db.js';
 import User from '../src/models/User.js';
 
 function getIsolatedTestMongoUri() {
@@ -128,6 +128,26 @@ describe.skipIf(!hasTestDb)('Auth & User Profile integration flows (rupeeflow_te
     expect(okLogin.body.data.user.email).toBe('priya@example.com');
   });
 
+  it('accepts the first login after a cold database reconnect with a synthetic account', async () => {
+    await mongoose.disconnect();
+    await connectDB();
+
+    const agent = request.agent(app);
+    let csrfToken = await getCsrfContext(agent);
+    const account = { name: 'Cold Start Test', email: `cold-start-${Date.now()}@example.test`,
+      password: 'SyntheticPass123', confirmPassword: 'SyntheticPass123' };
+    await agent.post('/api/auth/register').set('X-CSRF-Token', csrfToken).send(account).expect(201);
+    csrfToken = await getCsrfContext(agent);
+    await agent.post('/api/auth/logout').set('X-CSRF-Token', csrfToken).expect(200);
+
+    csrfToken = await getCsrfContext(agent);
+    const firstLogin = await agent.post('/api/auth/login').set('X-CSRF-Token', csrfToken)
+      .send({ email: account.email, password: account.password });
+    expect(firstLogin.status).toBe(200);
+    expect(firstLogin.body.data.user.email).toBe(account.email);
+    await agent.get('/api/auth/me').expect(200);
+  });
+
   it('updates authenticated user profile and password while isolating user accounts', async () => {
     const agentA = request.agent(app);
     const agentB = request.agent(app);
@@ -180,7 +200,7 @@ describe.skipIf(!hasTestDb)('Auth & User Profile integration flows (rupeeflow_te
         newPassword: 'NewPassword456',
         confirmNewPassword: 'NewPassword456',
       });
-    expect(wrongCurrentRes.status).toBe(401);
+    expect(wrongCurrentRes.status).toBe(400);
 
     // Same-as-current and >72 UTF-8 byte password rejected with 400
     const samePassRes = await agentA

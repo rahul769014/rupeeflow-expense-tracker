@@ -2,6 +2,16 @@ import mongoose from 'mongoose';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const photoSchema = new mongoose.Schema({
+  publicId: { type: String, required: true },
+  version: { type: Number, required: true },
+  revision: { type: String, required: true },
+}, { _id: false });
+const cleanupSchema = new mongoose.Schema({
+  publicId: { type: String, required: true },
+  notBefore: { type: Date, required: true },
+}, { _id: false });
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -24,6 +34,13 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Password hash is required'],
       select: false,
     },
+    sessionVersion: { type: Number, default: 0, min: 0 },
+    isDemoSession: { type: Boolean, default: false },
+    demoExpiresAt: { type: Date, default: null },
+    moneyGuideConversationCount: { type: Number, default: 0, min: 0, select: false },
+    moneyGuideConversationBytes: { type: Number, default: 0, min: 0, select: false },
+    profilePhoto: { type: photoSchema, default: null },
+    photoCleanup: { type: [cleanupSchema], default: [], select: false },
     isPro: {
       type: Boolean,
       default: false,
@@ -43,12 +60,16 @@ const userSchema = new mongoose.Schema(
     toJSON: {
       transform(_doc, ret) {
         delete ret.passwordHash;
+        delete ret.profilePhoto;
+        delete ret.photoCleanup;
         return ret;
       },
     },
     toObject: {
       transform(_doc, ret) {
         delete ret.passwordHash;
+        delete ret.profilePhoto;
+        delete ret.photoCleanup;
         return ret;
       },
     },

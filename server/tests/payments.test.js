@@ -1,4 +1,4 @@
-import 'dotenv/config';
+
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -8,16 +8,14 @@ import Payment from '../src/models/Payment.js';
 import User from '../src/models/User.js';
 import {
   computeRazorpaySignature,
+  setOrderPaymentsFetcherForTest,
   setOrderCreatorForTest,
+  setPaymentFetcherForTest,
 } from '../src/services/paymentService.js';
 
 function getIsolatedTestMongoUri() {
-  const rawUri = process.env.MONGO_URI?.trim();
-  if (!rawUri) return '';
-
-  const parsed = new URL(rawUri);
-  parsed.pathname = '/rupeeflow_test';
-  return parsed.toString();
+  const uri = process.env.PAYMENT_TEST_MONGO_URI || '';
+  return /^mongodb:\/\/127\.0\.0\.1:27028\/rupeeflow_test\?replicaSet=paymentTest$/.test(uri) ? uri : '';
 }
 
 const testMongoUri = getIsolatedTestMongoUri();
@@ -73,7 +71,7 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
   const prevKeyId = process.env.RAZORPAY_KEY_ID;
   const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
 
-  const TEST_KEY_ID = 'rzp_test_unit_key_123';
+  const TEST_KEY_ID = 'rzp_test_local_fixture';
   const TEST_KEY_SECRET = 'unit_test_razorpay_secret_456';
 
   beforeAll(async () => {
@@ -90,6 +88,11 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
 
   beforeEach(async () => {
     await Promise.all([User.deleteMany({}), Payment.deleteMany({})]);
+    setPaymentFetcherForTest(async (id, orderId) => ({ id, order_id: orderId, amount: 19900, currency: 'INR', status: 'captured' }));
+    setOrderPaymentsFetcherForTest(async (orderId) => ({
+      order: { id: orderId, amount: 19900, currency: 'INR', status: 'created' },
+      payments: [],
+    }));
     setOrderCreatorForTest(async ({ amount, currency, receipt }) => ({
       id: `order_test_${Date.now()}`,
       amount,
@@ -101,6 +104,8 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
 
   afterAll(async () => {
     setOrderCreatorForTest(null);
+    setPaymentFetcherForTest(null);
+    setOrderPaymentsFetcherForTest(null);
     if (mongoose.connection.readyState === 1 && mongoose.connection.name === 'rupeeflow_test') {
       await Promise.all([User.deleteMany({}), Payment.deleteMany({})]);
     }
@@ -177,7 +182,7 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
 
     expect(badVerifyRes.body.success).toBe(false);
     const failedPayment = await Payment.findOne({ razorpayOrderId: orderId });
-    expect(failedPayment.status).toBe('failed');
+    expect(failedPayment.status).toBe('created');
     const unupgradedUser = await User.findOne({ _id: userA.id });
     expect(unupgradedUser.isPro).toBe(false);
 
@@ -208,7 +213,7 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
 
     const historyRes = await agentA.get('/api/payments/history').expect(200);
     expect(historyRes.body.data.daysRemaining).toBe(30);
-    expect(historyRes.body.data.nextBillingDate).toBe(meRes.body.data.user.proExpiresAt);
+    expect(historyRes.body.data.membershipExpiresAt).toBe(meRes.body.data.user.proExpiresAt);
 
     // Extending an active Pro plan creates a renewal order and adds +30 days
     const extendOrderRes = await agentA
@@ -356,5 +361,62 @@ describe.skipIf(!hasTestDb)('Razorpay Pro upgrade integration flows (rupeeflow_t
     const historyBRes = await agentB.get('/api/payments/history').expect(200);
     expect(historyBRes.body.data.payments).toHaveLength(1);
     expect(historyBRes.body.data.payments[0].razorpayOrderId).toBe('order_b_1');
+  });
+
+  it('reconciles pending, failed, cancelled and captured attempts without duplicate membership fulfillment', async () => {
+    const { agent, csrfToken, user } = await registerAgent('Reconcile User', 'reconcile@example.com');
+    const orderRes = await agent.post('/api/payments/create-order').set('X-CSRF-Token', csrfToken).send({}).expect(201);
+    const orderId = orderRes.body.data.orderId;
+    let gatewayPayments = [];
+    let gatewayOrderStatus = 'created';
+    setOrderPaymentsFetcherForTest(async (requestedOrderId) => ({
+      order: { id: requestedOrderId, amount: 19900, currency: 'INR', status: gatewayOrderStatus },
+      payments: gatewayPayments,
+    }));
+
+    await agent.post(`/api/payments/${orderId}/reconcile`).set('X-CSRF-Token', csrfToken).send({}).expect(200)
+      .expect(({ body }) => expect(body.data).toMatchObject({ status: 'pending', receiptAvailable: false }));
+    expect((await User.findOne({ _id: user.id })).isPro).toBe(false);
+
+    gatewayPayments = [{ id: 'pay_failed_fixture', order_id: orderId, amount: 19900, currency: 'INR', status: 'failed', method: 'upi' }];
+    gatewayOrderStatus = 'attempted';
+    await agent.post(`/api/payments/${orderId}/reconcile`).set('X-CSRF-Token', csrfToken).send({}).expect(200)
+      .expect(({ body }) => expect(body.data.status).toBe('failed'));
+
+    gatewayOrderStatus = 'paid';
+    await agent.post(`/api/payments/${orderId}/reconcile`).set('X-CSRF-Token', csrfToken).send({}).expect(200)
+      .expect(({ body }) => expect(body.data.status).toBe('pending'));
+
+    gatewayPayments = [];
+    gatewayOrderStatus = 'created';
+    await agent.post(`/api/payments/${orderId}/reconcile`).set('X-CSRF-Token', csrfToken).send({ checkoutClosed: true }).expect(200)
+      .expect(({ body }) => expect(body.data.status).toBe('cancelled'));
+
+    const paymentId = 'pay_captured_fixture';
+    gatewayPayments = [{ id: paymentId, order_id: orderId, amount: 19900, currency: 'INR', status: 'captured', captured: true, method: 'card' }];
+    gatewayOrderStatus = 'paid';
+    const paid = await agent.post(`/api/payments/${orderId}/reconcile`).set('X-CSRF-Token', csrfToken).send({}).expect(200);
+    expect(paid.body.data).toMatchObject({ status: 'paid', paymentId, receiptAvailable: true });
+    const expiry = new Date(paid.body.data.user.proExpiresAt).getTime();
+    const repeated = await agent.post(`/api/payments/${orderId}/reconcile`).set('X-CSRF-Token', csrfToken).send({}).expect(200);
+    expect(new Date(repeated.body.data.user.proExpiresAt).getTime()).toBe(expiry);
+    expect((await Payment.findOne({ razorpayOrderId: orderId })).verifiedAt).toBeTruthy();
+
+    const history = await agent.get('/api/payments/history').expect(200);
+    expect(history.body.data.payments[0]).toMatchObject({ status: 'paid', receiptAvailable: true, paymentMethod: 'card', isDemo: true });
+    expect(history.body.data.payments[0].verifiedAt).toBeTruthy();
+  });
+
+  it('protects reconciliation with authentication, CSRF and payment ownership and fails closed on gateway errors', async () => {
+    const { agent: owner, csrfToken: ownerCsrf } = await registerAgent('Reconcile Owner', 'reconcile.owner@example.com');
+    const { agent: other, csrfToken: otherCsrf } = await registerAgent('Reconcile Other', 'reconcile.other@example.com');
+    const orderRes = await owner.post('/api/payments/create-order').set('X-CSRF-Token', ownerCsrf).send({}).expect(201);
+    const path = `/api/payments/${orderRes.body.data.orderId}/reconcile`;
+    await request(app).post(path).send({}).expect(401);
+    await owner.post(path).send({}).expect(403);
+    await other.post(path).set('X-CSRF-Token', otherCsrf).send({}).expect(404);
+    setOrderPaymentsFetcherForTest(async () => { throw new Error('mock provider unavailable'); });
+    await owner.post(path).set('X-CSRF-Token', ownerCsrf).send({}).expect(503);
+    expect((await Payment.findOne({ razorpayOrderId: orderRes.body.data.orderId })).status).toBe('created');
   });
 });

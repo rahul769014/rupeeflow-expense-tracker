@@ -16,6 +16,7 @@ npm-debug.log*
 
 # Database backups
 backups/
+/work/
 
 # OS & editor files
 .DS_Store

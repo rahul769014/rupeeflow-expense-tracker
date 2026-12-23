@@ -45,10 +45,37 @@ const paymentSchema = new mongoose.Schema(
       type: String,
       required: true,
       enum: {
-        values: ['created', 'paid', 'failed'],
-        message: 'Status must be created, paid, or failed',
+        values: ['created', 'pending', 'paid', 'failed', 'cancelled'],
+        message: 'Status must be created, pending, paid, failed, or cancelled',
       },
       default: 'created',
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    lastReconciledAt: {
+      type: Date,
+      default: null,
+    },
+    checkoutClosedAt: {
+      type: Date,
+      default: null,
+    },
+    lastAttemptPaymentId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    paymentMethod: {
+      type: String,
+      enum: ['card', 'netbanking', 'upi', 'wallet', 'emi', null],
+      default: null,
+    },
+    reconciliationVersion: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
   },
   {
@@ -59,6 +86,8 @@ const paymentSchema = new mongoose.Schema(
 
 paymentSchema.index({ razorpayOrderId: 1 }, { unique: true });
 paymentSchema.index({ userId: 1, createdAt: -1 });
+// One gateway payment may fulfill only one order.
+paymentSchema.index({ razorpayPaymentId: 1 }, { unique: true, partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } });
 
 const Payment = mongoose.model('Payment', paymentSchema);
 

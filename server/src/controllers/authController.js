@@ -1,98 +1,66 @@
+import mongoose from 'mongoose';
 import {
-  CSRF_COOKIE_NAME,
-  clearAuthCookie,
-  setAuthCookie,
-  setCsrfCookie,
+  CSRF_COOKIE_NAME, TOKEN_COOKIE_NAME, clearAuthCookie, setAuthCookie, setCsrfCookie,
 } from '../config/cookies.js';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import { generateCsrfToken } from '../middleware/csrfMiddleware.js';
 import User from '../models/User.js';
-import { DEMO_USER_CREDENTIALS, resetDemoAccount } from '../seeds/seedCategories.js';
+import { DEMO_USER_CREDENTIALS } from '../seeds/seedCategories.js';
+import { createDemoSession } from '../services/demoService.js';
 import { getCurrentUser, loginUser, registerUser } from '../services/authService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { sessionVersionMatch, verifyAccessToken } from '../utils/jwt.js';
 
 export const getCsrfToken = (_req, res) => {
   const csrfToken = generateCsrfToken();
   setCsrfCookie(res, csrfToken);
-
-  return res.status(HTTP_STATUS.OK).json({
-    success: true,
-    data: { csrfToken },
-  });
+  return res.status(HTTP_STATUS.OK).json({ success: true, data: { csrfToken } });
 };
 
-export const register = asyncHandler(async (req, res) => {
-  const { user, token } = await registerUser(req.validated.body);
+function finishAuthentication(res, result, status, message) {
   const csrfToken = generateCsrfToken();
-
-  setAuthCookie(res, token);
+  setAuthCookie(res, result.token);
   setCsrfCookie(res, csrfToken);
+  return res.status(status).json({ success: true, message, data: { user: result.user, csrfToken } });
+}
 
-  return res.status(HTTP_STATUS.CREATED).json({
-    success: true,
-    message: 'Account created successfully',
-    data: { user, csrfToken },
-  });
+export const register = asyncHandler(async (req, res) => {
+  const result = await registerUser(req.validated.body);
+  return finishAuthentication(res, result, HTTP_STATUS.CREATED, 'Account created successfully');
 });
 
 export const login = asyncHandler(async (req, res) => {
-  const normalizedEmail = req.validated.body.email.trim().toLowerCase();
-  const isDemoLogin = normalizedEmail === DEMO_USER_CREDENTIALS.email;
-
-  if (isDemoLogin) {
-    const demoExists = await User.exists({ email: DEMO_USER_CREDENTIALS.email });
-    if (!demoExists) {
-      await resetDemoAccount({ resetExistingTransactions: false });
-    }
-  }
-
-  const { user, token } = await loginUser(req.validated.body);
-
-  if (user.email === DEMO_USER_CREDENTIALS.email) {
-    await resetDemoAccount({ resetExistingTransactions: true });
-  }
-
-  const csrfToken = generateCsrfToken();
-
-  setAuthCookie(res, token);
-  setCsrfCookie(res, csrfToken);
-
-  return res.status(HTTP_STATUS.OK).json({
-    success: true,
-    message: 'Logged in successfully',
-    data: { user, csrfToken },
-  });
+  const credentials = req.validated.body;
+  const result = credentials.email === DEMO_USER_CREDENTIALS.email
+    ? await createDemoSession(credentials.password)
+    : await loginUser(credentials);
+  return finishAuthentication(res, result, HTTP_STATUS.OK, 'Logged in successfully');
 });
 
+// CSRF is checked by the route. An already invalid token can be safely cleared.
 export const logout = asyncHandler(async (req, res) => {
-  if (req.user?.id) {
-    const currentUser = await User.findOne({ _id: req.user.id }).select('email').lean();
-    if (currentUser?.email === DEMO_USER_CREDENTIALS.email) {
-      await resetDemoAccount({ resetExistingTransactions: true });
+  const token = req.cookies?.[TOKEN_COOKIE_NAME];
+  let decoded;
+  if (token) {
+    try { decoded = verifyAccessToken(token); }
+    catch (error) {
+      if (!['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)) throw error;
     }
   }
-
+  if (decoded && mongoose.Types.ObjectId.isValid(decoded.userId) && Number.isSafeInteger(decoded.sessionVersion)) {
+    await User.updateOne(
+      { _id: decoded.userId, ...sessionVersionMatch(decoded.sessionVersion) },
+      { $inc: { sessionVersion: 1 } }
+    );
+  }
   clearAuthCookie(res);
-
-  return res.status(HTTP_STATUS.OK).json({
-    success: true,
-    message: 'Logged out successfully',
-    data: null,
-  });
+  return res.status(HTTP_STATUS.OK).json({ success: true, message: 'Logged out successfully', data: null });
 });
 
 export const getMe = asyncHandler(async (req, res) => {
   const user = await getCurrentUser(req.user.id);
-  const existingCsrf = req.cookies?.[CSRF_COOKIE_NAME];
-  const csrfToken =
-    typeof existingCsrf === 'string' && existingCsrf.length > 0
-      ? existingCsrf
-      : generateCsrfToken();
-
+  const existing = req.cookies?.[CSRF_COOKIE_NAME];
+  const csrfToken = typeof existing === 'string' && existing.length ? existing : generateCsrfToken();
   setCsrfCookie(res, csrfToken);
-
-  return res.status(HTTP_STATUS.OK).json({
-    success: true,
-    data: { user, csrfToken },
-  });
+  return res.status(HTTP_STATUS.OK).json({ success: true, data: { user, csrfToken } });
 });

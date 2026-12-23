@@ -6,6 +6,7 @@ import {
   fetchTransactionByIdApi,
   fetchTransactionsApi,
   updateTransactionApi,
+  restoreTransactionApi,
 } from '../../services/transactionService.js';
 import { forceSessionExpired, logoutUser } from './authSlice.js';
 import { fetchDashboardData } from './dashboardSlice.js';
@@ -95,16 +96,30 @@ export const deleteTransaction = createAsyncThunk(
   'transactions/deleteTransaction',
   async (id, { dispatch, getState, rejectWithValue }) => {
     try {
-      const deletedId = await deleteTransactionApi(id);
+      const target = typeof id === 'object' ? id : { id };
+      const deleted = await deleteTransactionApi(target.id, target.revision);
       const { filters, items, pagination } = getState().transactions;
       // If deleting the last remaining row on a page > 1, step back one page
       if (items.length === 1 && pagination.page > 1 && filters.page > 1) {
         dispatch(setTransactionFilters({ page: filters.page - 1 }));
       }
       await syncAfterMutation(dispatch, getState);
-      return deletedId;
+      return deleted;
     } catch (err) {
       return rejectWithValue(extractErrorPayload(err, 'Failed to delete transaction.'));
+    }
+  }
+);
+
+export const restoreTransaction = createAsyncThunk(
+  'transactions/restoreTransaction',
+  async ({ id, revision }, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const restored = await restoreTransactionApi(id, revision);
+      await syncAfterMutation(dispatch, getState);
+      return restored;
+    } catch (err) {
+      return rejectWithValue(extractErrorPayload(err, 'Failed to restore transaction.'));
     }
   }
 );
@@ -146,9 +161,12 @@ const initialState = {
   selectedTransaction: null,
   detailLoading: false,
   loading: false,
+  listRequestId: null,
   hasLoaded: false,
   mutating: false,
   deletingId: null,
+  lastRestoredId: null,
+  mutationRevision: 0,
   error: null,
   mutationError: null,
   mutationFieldErrors: [],
@@ -179,19 +197,25 @@ const transactionSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchTransactions.pending, (state) => {
+      .addCase(fetchTransactions.pending, (state, action) => {
         state.loading = true;
+        state.listRequestId = action.meta.requestId;
         state.error = null;
       })
       .addCase(fetchTransactions.fulfilled, (state, action) => {
+        if (state.listRequestId !== action.meta.requestId) return;
         state.loading = false;
+        state.listRequestId = null;
         state.hasLoaded = true;
         state.items = action.payload.transactions || [];
         state.pagination = action.payload.pagination || initialState.pagination;
         state.summary = action.payload.summary || initialState.summary;
       })
       .addCase(fetchTransactions.rejected, (state, action) => {
+        if (state.listRequestId !== action.meta.requestId) return;
         state.loading = false;
+        state.listRequestId = null;
+        if (action.meta.aborted) return;
         state.error = action.payload?.message || 'Failed to load transactions.';
       })
       .addCase(fetchTransactionById.pending, (state) => {
@@ -211,6 +235,7 @@ const transactionSlice = createSlice({
       })
       .addCase(createTransaction.fulfilled, (state) => {
         state.mutating = false;
+        state.mutationRevision += 1;
       })
       .addCase(createTransaction.rejected, (state, action) => {
         state.mutating = false;
@@ -224,6 +249,7 @@ const transactionSlice = createSlice({
       })
       .addCase(updateTransaction.fulfilled, (state, action) => {
         state.mutating = false;
+        state.mutationRevision += 1;
         if (state.selectedTransaction?.id === action.payload?.id) {
           state.selectedTransaction = action.payload;
         }
@@ -235,13 +261,15 @@ const transactionSlice = createSlice({
       })
       .addCase(deleteTransaction.pending, (state, action) => {
         state.mutating = true;
-        state.deletingId = action.meta.arg;
+        state.deletingId = typeof action.meta.arg === 'object' ? action.meta.arg.id : action.meta.arg;
         state.mutationError = null;
       })
       .addCase(deleteTransaction.fulfilled, (state, action) => {
         state.mutating = false;
+        state.mutationRevision += 1;
         state.deletingId = null;
-        if (state.selectedTransaction?.id === action.payload) {
+        state.lastRestoredId = null;
+        if (state.selectedTransaction?.id === action.payload?.deletedId) {
           state.selectedTransaction = null;
         }
       })
@@ -250,12 +278,26 @@ const transactionSlice = createSlice({
         state.deletingId = null;
         state.mutationError = action.payload?.message || 'Failed to delete transaction.';
       })
+      .addCase(restoreTransaction.pending, (state) => {
+        state.mutating = true;
+        state.mutationError = null;
+      })
+      .addCase(restoreTransaction.fulfilled, (state, action) => {
+        state.mutating = false;
+        state.mutationRevision += 1;
+        state.lastRestoredId = action.payload?.id || null;
+      })
+      .addCase(restoreTransaction.rejected, (state, action) => {
+        state.mutating = false;
+        state.mutationError = action.payload?.message || 'Failed to restore transaction.';
+      })
       .addCase(clearAllTransactions.pending, (state) => {
         state.mutating = true;
         state.mutationError = null;
       })
       .addCase(clearAllTransactions.fulfilled, (state) => {
         state.mutating = false;
+        state.mutationRevision += 1;
         state.items = [];
         state.selectedTransaction = null;
       })
@@ -264,7 +306,6 @@ const transactionSlice = createSlice({
         state.mutationError = action.payload?.message || 'Failed to clear transactions.';
       })
       .addCase(logoutUser.fulfilled, () => initialState)
-      .addCase(logoutUser.rejected, () => initialState)
       .addCase(forceSessionExpired, () => initialState);
   },
 });

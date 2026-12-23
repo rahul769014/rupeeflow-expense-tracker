@@ -1,4 +1,3 @@
-import workspaceImg from '../../assets/screen.jpeg';
 import { Card } from '../common/Card.jsx';
 import { BrandLogo } from './BrandLogo.jsx';
 
@@ -8,13 +7,8 @@ export function AuthShell({ title, subtitle, children, footer }) {
       {/* Left Visual Panel (Desktop) */}
       <section
         aria-label="RupeeFlow overview"
-        className="relative hidden lg:flex lg:w-1/2 min-h-screen bg-on-surface overflow-hidden flex-col justify-end p-10"
+        className="auth-visual-image relative hidden lg:flex lg:w-1/2 min-h-screen bg-on-surface overflow-hidden flex-col justify-end p-10"
       >
-        <img
-          src={workspaceImg}
-          alt="Sunlit minimalist wooden workspace with a laptop, teal notebook, and ceramic coffee mug"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
         <div className="absolute inset-0 bg-gradient-to-t from-on-surface via-on-surface/60 to-transparent" />
 
         <div className="relative z-10 max-w-md flex flex-col gap-3">

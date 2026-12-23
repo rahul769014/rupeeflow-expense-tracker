@@ -8,7 +8,7 @@ export function Card({ className = '', padding = 'md', children, ...rest }) {
   return (
     <div
       className={[
-        'bg-surface-card rounded-md border border-outline-variant shadow-sm',
+        'bg-surface-card rounded-2xl border border-outline-variant shadow-card',
         paddingMap[padding] || paddingMap.md,
         className,
       ]

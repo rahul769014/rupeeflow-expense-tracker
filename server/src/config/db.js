@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import devLog from '../../../scripts/local-dev-log.cjs';
 
 let listenersRegistered = false;
 
@@ -25,10 +26,12 @@ export async function connectDB() {
 
   if (!listenersRegistered) {
     mongoose.connection.on('error', (err) => {
-      console.error('MongoDB connection error:', err.message);
+      devLog.writeEvent('backend_error', {runId:process.env.RUPEEFLOW_DEV_RUN_ID, errorType:devLog.safeErrorType(err)});
+      console.error('MongoDB connection error type:', devLog.safeErrorType(err));
     });
 
     mongoose.connection.on('disconnected', () => {
+      devLog.writeEvent('backend_database_disconnected', {runId:process.env.RUPEEFLOW_DEV_RUN_ID});
       console.warn('MongoDB disconnected');
     });
 
@@ -39,6 +42,11 @@ export async function connectDB() {
     maxPoolSize: 10,
     serverSelectionTimeoutMS: 10000,
   });
+
+  // `readyState === 1` confirms Mongoose has a connected topology, but does not
+  // prove an application operation can complete. Verify the database command
+  // path before the HTTP server begins accepting login and session requests.
+  await conn.connection.db.admin().command({ ping: 1 });
 
   console.log(`MongoDB connected: ${conn.connection.host}/${conn.connection.name}`);
   return conn;
@@ -74,7 +82,8 @@ export function registerGracefulShutdown(httpServer) {
       console.log('Graceful shutdown complete.');
       process.exit(0);
     } catch (err) {
-      console.error('Error during graceful shutdown:', err.message);
+      devLog.writeEvent('backend_error', {runId:process.env.RUPEEFLOW_DEV_RUN_ID, errorType:devLog.safeErrorType(err)});
+      console.error('Error during graceful shutdown type:', devLog.safeErrorType(err));
       process.exit(1);
     }
   };

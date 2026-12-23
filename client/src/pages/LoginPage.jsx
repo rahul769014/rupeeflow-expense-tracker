@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../components/common/Button.jsx';
 import { InputField } from '../components/common/InputField.jsx';
+import { PasswordInput } from '../components/common/PasswordInput.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
 import { AuthShell } from '../components/layout/AuthShell.jsx';
 import {
@@ -27,7 +28,6 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [localErrors, setLocalErrors] = useState({});
   const [loginMode, setLoginMode] = useState('standard');
 
@@ -111,10 +111,9 @@ export function LoginPage() {
             }}
           />
 
-          <InputField
+          <PasswordInput
             label="Password"
             name="password"
-            type={showPassword ? 'text' : 'password'}
             autoComplete="current-password"
             placeholder="Enter your password"
             value={password}
@@ -123,18 +122,6 @@ export function LoginPage() {
               setPassword(e.target.value);
               if (localErrors.password) setLocalErrors((prev) => ({ ...prev, password: '' }));
             }}
-            rightElement={
-              <button
-                type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle transition-colors duration-state-change cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                  {showPassword ? 'visibility_off' : 'visibility'}
-                </span>
-              </button>
-            }
           />
 
           <Button

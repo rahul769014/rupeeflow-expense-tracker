@@ -1,0 +1,15 @@
+{
+  "name": "rupeeflow-workspace",
+  "private": true,
+  "scripts": {
+    "dev:local": "node scripts/local-dev.cjs",
+    "dev:local:watch": "node scripts/local-dev.cjs --watch-backend",
+    "test:e2e:local": "node scripts/run-node24.cjs scripts/local-e2e.cjs",
+    "backup:local": "node scripts/local-backup.cjs backup",
+    "restore:verify": "node scripts/local-backup.cjs verify",
+    "test:server:local": "node scripts/run-node24.cjs scripts/local-test.cjs"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

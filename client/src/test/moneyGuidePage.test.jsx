@@ -26,6 +26,20 @@ function renderPage() {
 beforeEach(() => { vi.clearAllMocks(); requestMoneyGuide.mockResolvedValue(response()); });
 
 describe('AI Money Guide refined UI', () => {
+  it('fills suggested questions without submitting and hides drafts in privacy mode', async () => {
+    renderPage();
+    await screen.findByText('Money Spent');
+    const input = screen.getByLabelText('Your money question');
+    fireEvent.click(screen.getByRole('button', { name: 'How much money is left this month?' }));
+    expect(input).toHaveValue('How much money is left this month?');
+    expect(requestMoneyGuide).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide amounts' }));
+    expect(input).toHaveValue('');
+    expect(input).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Get guidance' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Show amounts' }));
+    expect(input).toHaveValue('How much money is left this month?');
+  });
   it('prioritizes Ask Money Guide, shows a compact snapshot and avoids advertising unavailable AI quotas', async () => {
     renderPage();
     await screen.findByText('Money Spent');

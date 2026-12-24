@@ -11,10 +11,20 @@ import { formatInrFromPaise } from '../utils/formatCurrency.js';
 import { setAmountsVisible } from '../store/slices/uiSlice.js';
 
 const panel = 'rounded-2xl border border-outline-variant bg-surface-card p-4 shadow-card sm:p-5';
+const LOCAL_SUGGESTIONS = {
+  'purchase-decisions': ['What about the expensive option?', 'What should I check before buying?'],
+  'expense-reduction': ['Which spending area should the student review first?', 'What small change could help?'],
+  'savings-planning': ['How long might the savings goal take?', 'What if the timeline is longer?'],
+  'budget-planning': ['How much is left in the budget?', 'What if the spending limit changes?'],
+  'monthly-summary': ['How much money is left this month?', 'Which category changed most?'],
+  'student-monthly-review': ['Which spending area is largest?', 'What should the student review next?'],
+};
 const FICTIONAL_SCENARIOS = [
   { id: 'expense-reduction', title: 'Reduce flexible expenses', description: 'Find small changes while protecting essentials.' },
   { id: 'purchase-decisions', title: 'Purchase decision', description: 'Review a planned purchase and upcoming costs.' },
   { id: 'savings-planning', title: 'Savings plan', description: 'Check a goal against the fictional recorded pace.' },
+  { id: 'budget-planning', title: 'Budget planning', description: 'Compare fictional limits with spending.' },
+  { id: 'monthly-summary', title: 'Monthly financial review', description: 'Review income, spending and money left.' },
 ];
 
 function safeChatError(error) {
@@ -39,6 +49,8 @@ export function InternalMoneyGuideChatPage() {
   const [conversations, setConversations] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [quota, setQuota] = useState(null);
 
   async function loadHistory(cursor, append = false) {
     setHistoryLoading(true);
@@ -61,6 +73,7 @@ export function InternalMoneyGuideChatPage() {
         turnToken: next.turnToken, scriptedTurn: next.scriptedTurn });
       setMessages([]);
       setDraft('');
+      setQuota(null);
       void loadHistory();
     } catch (requestError) {
       setError(safeChatError(requestError));
@@ -88,6 +101,7 @@ export function InternalMoneyGuideChatPage() {
         facts: result.facts || [], fallbackReason: result.fallbackReason || null,
         content: [result.summary, ...(result.points || []), result.clarification].filter(Boolean).join('\n'),
         createdAt: new Date().toISOString() }]);
+      setQuota(result.quota || null);
       setSession(previous => ({ ...previous, turnToken: result.nextTurn?.turnToken || null }));
       setDraft('');
       void loadHistory();
@@ -113,6 +127,7 @@ export function InternalMoneyGuideChatPage() {
         facts: result.facts || [], fallbackReason: result.fallbackReason || null,
         content: [result.summary, ...(result.points || []), result.clarification].filter(Boolean).join('\n'),
         createdAt: new Date().toISOString() }]);
+      setQuota(result.quota || null);
       setSession(previous => ({ ...previous, turnToken: result.nextTurn?.turnToken || null,
         scriptedTurn: result.nextScriptedTurn || null }));
       void loadHistory();
@@ -129,6 +144,7 @@ export function InternalMoneyGuideChatPage() {
   }
   function resetChat() {
     setSession(null);
+    setQuota(null);
     setMessages([]);
     setDraft('');
     setError(null);
@@ -140,6 +156,8 @@ export function InternalMoneyGuideChatPage() {
       const resumed = await resumeInternalMoneyGuideConversation(id);
       setSession({ conversationId: resumed.conversationId, scriptId: resumed.scriptId, title: resumed.title,
         sessionToken: resumed.sessionToken, turnToken: resumed.turnToken, scriptedTurn: resumed.scriptedTurn });
+      setQuota(null);
+      setHistoryExpanded(false);
       setMessages((resumed.messages || []).map(message => ({ ...message,
         points: message.points || [], facts: message.facts || [] }))); setDraft('');
     } catch (requestError) { setError(safeChatError(requestError)); }
@@ -174,11 +192,16 @@ export function InternalMoneyGuideChatPage() {
       <p className="mt-2 max-w-2xl text-body-md text-white">Choose a fictional conversation. Gemini receives only developer-written questions and the fixed fictional scenario; backend calculations remain authoritative.</p>
     </section>
 
-    <aside className={panel + ' order-2 lg:order-2 lg:col-start-2 lg:row-start-3'} aria-labelledby="conversation-history-heading">
+    <aside className={panel + ' order-3 lg:order-none lg:col-start-2 lg:row-start-3'} aria-labelledby="conversation-history-heading">
       <div className="flex items-center justify-between gap-2">
         <h2 id="conversation-history-heading" className="font-label text-label-lg">Conversation history</h2>
         <Button variant="secondary" disabled={loading} onClick={resetChat}>New chat</Button>
       </div>
+      <button type="button" className="mt-2 min-h-11 w-full rounded-xl border border-outline-variant px-3 text-left font-label text-label-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
+        aria-expanded={historyExpanded} aria-controls="saved-chat-list" onClick={() => setHistoryExpanded(!historyExpanded)}>
+        {historyExpanded ? 'Hide saved chats' : 'Show saved chats'} ({conversations.length}{nextCursor ? '+' : ''})
+      </button>
+      <div id="saved-chat-list" className={historyExpanded ? 'block' : 'hidden lg:block'}>
       {conversations.length > 0 && <Button className="mt-2 w-full" variant="secondary" onClick={() => void removeAllConversations()}>Delete all history</Button>}
       <ul className="mt-3 flex max-h-[420px] flex-col gap-2 overflow-y-auto" aria-live="polite">
         {conversations.map(item => <li key={item.id} className="flex items-start gap-1 rounded-xl border border-outline-variant p-2">
@@ -194,18 +217,19 @@ export function InternalMoneyGuideChatPage() {
       {!conversations.length && !historyLoading && <p className="mt-3 text-body-sm text-on-surface-variant">No saved conversations yet.</p>}
       {historyLoading && <p role="status" className="mt-3 text-body-sm text-on-surface-variant">Loading history…</p>}
       {nextCursor && <Button className="mt-2 w-full" variant="secondary" disabled={historyLoading} onClick={() => void loadHistory(nextCursor, true)}>Load more</Button>}
+      </div>
     </aside>
 
-    <section className={panel + ' col-span-full'} aria-labelledby="prototype-status-heading">
+    <section className={panel + ' order-4 col-span-full lg:order-none'} aria-labelledby="prototype-status-heading">
       <h2 id="prototype-status-heading" className="font-label text-label-lg">Privacy and prototype status</h2>
       <p className="mt-1 text-body-sm text-on-surface-variant">Use the fictional student scenario only. Do not enter names, contact details, account information or your personal financial records.</p>
       <p className="mt-2 text-body-sm text-on-surface-variant">Typed questions are saved to your account history so you can reopen or delete them. They remain on the rule-based path and are never sent to Gemini. Only developer-authored fictional prompts can use Gemini.</p>
       <p className="mt-2 text-body-sm text-on-surface-variant">History is private to your account. Demo-account history expires with the temporary account. Use Delete all history to remove saved chats.</p>
     </section>
 
-    {error && <div className="col-span-full lg:row-start-4">
+    {error && <div className="order-1 col-span-full lg:order-none lg:row-start-4">
       <StatusBanner variant="error" message={error} />
-      {session?.turnToken && draft.trim() && <Button className="mt-2" variant="secondary" disabled={loading}
+      {session?.turnToken && draft.trim() && <Button className="mt-2" variant="secondary" disabled={loading || !visible}
         onClick={() => void sendQuestion(draft, true)}>Retry question</Button>}
       {session?.scriptedTurn && <Button className="mt-2" variant="secondary" disabled={loading}
         onClick={() => void sendScriptedTurn(true)}>Retry scripted question</Button>}
@@ -213,7 +237,7 @@ export function InternalMoneyGuideChatPage() {
         onClick={() => void startChat('expense-reduction')}>Retry</Button>}
     </div>}
 
-    <section className={panel + ' col-span-full flex min-h-[360px] flex-col lg:col-start-1 lg:col-span-1 lg:row-start-3'} aria-labelledby="chat-transcript-heading">
+    <section className={panel + ' order-2 col-span-full flex min-h-[360px] min-w-0 flex-col lg:order-none lg:col-start-1 lg:col-span-1 lg:row-start-3'} aria-labelledby="chat-transcript-heading">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-3">
         <div>
           <h2 id="chat-transcript-heading" className="font-headline text-title-lg">Fictional student scenario</h2>
@@ -227,6 +251,10 @@ export function InternalMoneyGuideChatPage() {
         </div>
       </div>
 
+      {quota && Number.isSafeInteger(quota.used) && Number.isSafeInteger(quota.limit) &&
+        <p className="mt-3 rounded-xl bg-surface-subtle px-3 py-2 text-body-sm text-on-surface-variant" role="status">
+          {quota.used} of {quota.limit} daily AI requests reserved · resets at UTC midnight
+        </p>}
       <div className="flex flex-1 flex-col gap-3 py-4" aria-live="polite" aria-relevant="additions">
         {!session && !loading && <div className="my-auto rounded-xl border border-dashed border-outline-variant bg-surface-subtle p-4 sm:p-5">
           <div className="flex items-center gap-2"><NavIcon name="guide" className="h-8 w-8 text-primary" />
@@ -276,7 +304,7 @@ export function InternalMoneyGuideChatPage() {
               </section>;
             })()}
             {visible && message.clarification && <p className="mt-2 rounded-xl bg-white/70 p-3 text-body-sm">{message.clarification}</p>}
-            {message.fallbackReason && <p className="mt-2 text-body-sm">Gemini was not used for this reply; deterministic backend guidance is shown.</p>}
+            {message.fallbackReason && <p className="mt-2 text-body-sm">Rule-based fallback · Gemini was not used for this reply.</p>}
           </article>)}
 
         {loading && <p role="status" className="mr-auto rounded-xl bg-surface-subtle px-4 py-3 text-body-sm text-on-surface-variant">Preparing a reply from the fictional scenario…</p>}
@@ -288,17 +316,27 @@ export function InternalMoneyGuideChatPage() {
         <Button className="mt-3" loading={loading} disabled={loading} onClick={() => void sendScriptedTurn()}>Ask this fictional question</Button>
       </div>}
 
+      {session?.turnToken && <div className="border-t border-outline-variant py-3">
+        <p className="mb-2 text-body-sm font-label">Suggested local follow-ups</p>
+        <div className="flex flex-wrap gap-2">
+          {(LOCAL_SUGGESTIONS[session.scriptId] || []).map(question =>
+            <button key={question} type="button" disabled={loading || !visible} onClick={() => setDraft(question)}
+              className="min-h-10 rounded-full border border-primary/30 bg-primary-container px-3 py-2 text-left text-body-sm text-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60">
+              {question}
+            </button>)}
+        </div>
+      </div>}
       {session?.turnToken && <form onSubmit={handleSubmit} className="border-t border-outline-variant pt-4">
         <label htmlFor="money-guide-question" className="font-label text-label-md">Ask a local Money Guide question</label>
-        <textarea id="money-guide-question" value={draft} maxLength={240} rows={3}
+        <textarea id="money-guide-question" value={visible ? draft : ''} maxLength={240} rows={3}
           aria-describedby="money-guide-question-help"
           onChange={event => setDraft(event.target.value)}
           placeholder="For the fictional student, what does the spending suggest?"
           className="mt-2 min-h-24 w-full resize-y rounded-xl border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-60"
-          disabled={loading} />
-        <p id="money-guide-question-help" className="mt-1 text-body-sm text-on-surface-variant">Use up to 240 characters. This text stays local and is never sent to Gemini. For a Gemini demonstration, use a developer-authored fictional question.</p>
+          disabled={loading || !visible} />
+        <p id="money-guide-question-help" className="mt-1 text-body-sm text-on-surface-variant">Use up to 240 characters. This text stays local and is never sent to Gemini. Show amounts to enter a question when privacy mode is on. For a Gemini demonstration, use a developer-authored fictional question.</p>
         <div className="mt-3 flex justify-end">
-          <Button type="submit" loading={loading} disabled={!draft.trim() || loading}>Send</Button>
+          <Button type="submit" loading={loading} disabled={!draft.trim() || loading || !visible}>Send</Button>
         </div>
       </form>}
 

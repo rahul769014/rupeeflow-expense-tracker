@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { AI_CONVERSATION_SCRIPT_IDS } from '../services/aiConversationScripts.js';
 
 export const aiConversationStartSchema = z.object({
-  scriptId: z.enum(['student-monthly-review', 'expense-reduction', 'purchase-decisions', 'savings-planning']),
+  scriptId: z.enum(AI_CONVERSATION_SCRIPT_IDS),
 }).strict();
 export const aiConversationTurnSchema = z.object({
   sessionToken: z.string().min(32).max(128),

@@ -29,6 +29,45 @@ beforeEach(() => {
 });
 
 describe('internal interactive Money Guide chat', () => {
+  it('offers local follow-ups and shows only server-reported quota usage', async () => {
+    startInternalMoneyGuideChat.mockResolvedValueOnce({ scriptId: 'purchase-decisions', title: 'Purchase decision',
+      sessionToken: 'session-token-00000000000000000000000000000000',
+      turnToken: 'opening-turn-token-0000000000000000000000' });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /Purchase decision/ }));
+    const input = await screen.findByRole('textbox', { name: 'Ask a local Money Guide question' });
+    fireEvent.click(screen.getByRole('button', { name: 'What about the expensive option?' }));
+    expect(input).toHaveValue('What about the expensive option?');
+    expect(sendInternalMoneyGuideChatTurn).not.toHaveBeenCalled();
+    sendInternalMoneyGuideChatTurn.mockResolvedValueOnce({ mode: 'rule_based', points: ['Review the remaining cushion.'],
+      fallbackReason: 'global_cap_unverified', quota: { plan: 'free', used: 1, limit: 2, remaining: 1, timezone: 'UTC' },
+      nextTurn: { turnToken: 'next-turn-token-0000000000000000000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('1 of 2 daily AI requests reserved · resets at UTC midnight')).toBeInTheDocument();
+    expect(screen.getByText(/Rule-based fallback/)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'Private draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide amounts' }));
+    expect(input).toHaveValue('');
+    expect(input).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Show amounts' }));
+    expect(input).toHaveValue('Private draft');
+  });
+
+  it('expands and collapses saved chats with an accessible control', async () => {
+    renderPage();
+    const toggle = screen.getByRole('button', { name: /Show saved chats/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: /Hide saved chats/ })).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(listInternalMoneyGuideConversations).toHaveBeenCalled());
+  });
+  it('offers budget and monthly review conversations', async () => {
+    renderPage();
+    expect(screen.getByRole('button', { name: /Budget planning/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Monthly financial review/ }));
+    await waitFor(() => expect(startInternalMoneyGuideChat).toHaveBeenCalledWith('monthly-summary'));
+  });
   it('loads, reopens and deletes an owner history item, and confirms bulk deletion', async () => {
     listInternalMoneyGuideConversations.mockResolvedValueOnce({ items: [{ id: 'c'.repeat(24),
       title: 'Purchase decision', messageCount: 2, updatedAt: '2026-02-15T00:00:00.000Z' }], nextCursor: null });

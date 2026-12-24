@@ -21,7 +21,7 @@ function createTestService(orchestrator, clock) {
     async appendTurn(userId, id, data) {
       const record = records.get(id); if (!record || record.userId !== userId || record.turnCount !== data.expectedTurnCount) throw new Error('conflict');
       record.messages.push(data.userMessage, data.assistantMessage); record.turnCount += 1;
-      record.scriptTurnIndex = data.scriptTurnIndex; record.contextHistory = data.contextHistory;
+      record.scriptTurnIndex = data.scriptTurnIndex; record.contextHistory = data.contextHistory; record.lastIntent = data.lastIntent;
     },
     async deleteOne(userId, id) { const record = records.get(id); if (!record || record.userId !== userId) throw new Error('not found'); records.delete(id); },
     async deleteAll(userId) { for (const [id, row] of records) if (row.userId === userId) records.delete(id); },
@@ -31,6 +31,47 @@ function createTestService(orchestrator, clock) {
 const start = service => service.startSession('synthetic-user', { scriptId: 'student-monthly-review' });
 
 describe('internal interactive fictional conversation', () => {
+  it('reuses the previous purchase options for a contextual local follow-up', async () => {
+    const generate = vi.fn(async () => ({ mode: 'rule_based', points: ['Review the options.'], facts: [{ key: 'purchaseComparison', value: {
+      primaryPurchasePaise: 1500000, alternativePurchasePaise: 500000, primaryAfterPurchasePaise: 100000, alternativeAfterPurchasePaise: 1100000 } }] }));
+    const service = createTestService({ generate });
+    const session = await service.startSession('synthetic-user', { scriptId: 'purchase-decisions' });
+    const script = AI_CONVERSATION_SCRIPTS['purchase-decisions'];
+    const first = await service.sendTurn('synthetic-user', { sessionToken: session.sessionToken,
+      turnToken: session.turnToken, scriptedTurnId: script.turns[0].id });
+    const followup = await service.sendTurn('synthetic-user', { sessionToken: session.sessionToken,
+      turnToken: first.nextTurn.turnToken, question: 'What about the expensive option?' });
+    expect(followup.points[0]).toContain('₹1000.00');
+    const ambiguous = await service.sendTurn('synthetic-user', { sessionToken: session.sessionToken,
+      turnToken: followup.nextTurn.turnToken, question: 'What about the other option?' });
+    expect(ambiguous.clarification).toContain('first or second');
+    expect(generate.mock.calls[1][0]).toMatchObject({ ruleBasedOnly: true, scenario: {
+      tool: 'purchaseAssistant', plannedPurchasePaise: 1500000, whatIf: { plannedPurchasePaise: 500000 } } });
+  });
+
+  it('switches from a purchase script to spending using the matching fictional categories', async () => {
+    const generate = vi.fn(async () => ({ mode: 'rule_based', points: ['Review the recorded categories.'] }));
+    const service = createTestService({ generate });
+    const session = await service.startSession('synthetic-user', { scriptId: 'purchase-decisions' });
+    await service.sendTurn('synthetic-user', { sessionToken: session.sessionToken, turnToken: session.turnToken,
+      question: 'Review the fictional spending categories' });
+    const input = generate.mock.calls[0][0];
+    expect(input.ruleBasedOnly).toBe(true);
+    expect(input.scenario.tool).toBe('spendingInsights');
+    expect(input.scenario.categoryBreakdown.reduce((sum, row) => sum + row.expensePaise, 0)).toBe(input.scenario.expensesPaise);
+    expect(input.scenario).not.toHaveProperty('whatIf');
+  });
+  it('deduplicates simultaneous turns even while history is loading', async () => {
+    const generate = vi.fn(async () => aiTurn);
+    const service = createTestService({ generate });
+    const session = await start(service);
+    const request = { sessionToken: session.sessionToken, turnToken: session.turnToken,
+      scriptedTurnId: AI_CONVERSATION_SCRIPTS['student-monthly-review'].turns[0].id };
+    const [first, duplicate] = await Promise.all([service.sendTurn('synthetic-user', request),
+      service.sendTurn('synthetic-user', request)]);
+    expect(duplicate).toEqual(first);
+    expect(generate).toHaveBeenCalledOnce();
+  });
   it('classifies natural questions locally and keeps raw wording and amounts out of Gemini context', async () => {
     const generate = vi.fn(async () => aiTurn);
     const service = createTestService({ generate });
@@ -78,7 +119,7 @@ describe('internal interactive fictional conversation', () => {
   });
 
   it('sends each server-authored topic prompt directly and carries the actual bounded answer into its follow-up', async () => {
-    for (const scriptId of ['expense-reduction', 'purchase-decisions', 'savings-planning']) {
+    for (const scriptId of ['expense-reduction', 'purchase-decisions', 'savings-planning', 'budget-planning', 'monthly-summary']) {
       const generate = vi.fn(async () => aiTurn);
       const service = createTestService({ generate });
       const session = await service.startSession('synthetic-user', { scriptId });
@@ -130,10 +171,10 @@ describe('internal interactive fictional conversation', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it('accepts only the three selectable fictional topic scripts and rejects unknown scripts', async () => {
+  it('accepts only approved fictional topic scripts and rejects unknown scripts', async () => {
     const generate = vi.fn(async () => aiTurn);
     const service = createTestService({ generate });
-    for (const scriptId of ['expense-reduction', 'purchase-decisions', 'savings-planning']) {
+    for (const scriptId of ['expense-reduction', 'purchase-decisions', 'savings-planning', 'budget-planning', 'monthly-summary']) {
       await expect(service.startSession('synthetic-user', { scriptId })).resolves.toMatchObject({ scriptId });
     }
     await expect(service.startSession('synthetic-user', { scriptId: 'user-authored' }))

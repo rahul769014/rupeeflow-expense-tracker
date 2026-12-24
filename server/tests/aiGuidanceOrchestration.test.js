@@ -4,8 +4,11 @@ import User from '../src/models/User.js';
 import AiQuota from '../src/models/AiQuota.js';
 import { createAiQuotaService } from '../src/services/aiEntitlementService.js';
 import { createMongoAiQuotaStore } from '../src/services/mongoAiQuotaStore.js';
-import { createAiGuidanceOrchestrator } from '../src/services/aiGuidanceOrchestrator.js';
+import { createAiGuidanceOrchestrator as createDefaultOrchestrator } from '../src/services/aiGuidanceOrchestrator.js';
 import { AI_CONVERSATION_PROVIDER_SCENARIO, AI_CONVERSATION_SCRIPTS, CANONICAL_CONVERSATION_QUESTIONS } from '../src/services/aiConversationScripts.js';
+
+// Unit tests exercise calculation and quota paths with a mocked provider.
+const createAiGuidanceOrchestrator = options => createDefaultOrchestrator({ ...options, allowProviderDispatch: () => true });
 
 const frozenNow = new Date('2025-01-15T12:00:00.000Z');
 const validResponse = { tips: ['Review flexible spending before making a change.'],
@@ -42,6 +45,31 @@ function makeOrchestrator({ quota = makeQuota(), response = validResponse, provi
 }
 
 describe('internal AI guidance orchestration with mocked Gemini', () => {
+  it('allows only exact server-owned scripts in explicitly enabled development', async () => {
+    const quota = makeQuota({ plan: 'pro' });
+    const generateConversation = vi.fn(async () => ({ points: ['Review flexible costs while protecting essentials.'] }));
+    const orchestrator = createDefaultOrchestrator({ quotaService: quota,
+      geminiService: { generateGuidance: vi.fn(), generateConversation }, clock: () => frozenNow });
+    const script = AI_CONVERSATION_SCRIPTS['expense-reduction'];
+    const input = { userId: 'synthetic-user', requestId: 'scope-check-0001', scenario: script.scenario,
+      conversation: { question: script.turns[0].question, history: [] }, useScriptScenario: true };
+    try {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('MONEY_GUIDE_CHAT_INTERNAL_ENABLED', 'true');
+      expect(await orchestrator.generate(input)).toMatchObject({ mode: 'rule_based', fallbackReason: 'provider_scope_disabled' });
+      vi.stubEnv('NODE_ENV', 'development');
+      expect(await orchestrator.generate({ ...input, scenario: { ...script.scenario } }))
+        .toMatchObject({ mode: 'rule_based', fallbackReason: 'provider_scope_disabled' });
+      expect(await orchestrator.generate({ ...input, useScriptScenario: false }))
+        .toMatchObject({ mode: 'rule_based', fallbackReason: 'provider_scope_disabled' });
+      expect(generateConversation).not.toHaveBeenCalled();
+      expect(quota.reserve).not.toHaveBeenCalled();
+      const result = await orchestrator.generate(input);
+      expect(result).toMatchObject({ mode: 'ai', entitlement: { plan: 'pro' }, whatIfComparison: null });
+      expect(generateConversation).toHaveBeenCalledOnce();
+      expect(quota.reserve).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllEnvs(); }
+  });
   it('dispatches bounded scripted conversation context through shared quota and fallback gates', async () => {
     const quota = makeQuota();
     const generateConversation = vi.fn(async () => ({ points: ['Food is the largest recorded category to review.'] }));
@@ -122,7 +150,8 @@ describe('internal AI guidance orchestration with mocked Gemini', () => {
       const response = await orchestrator.generate({ userId: 'synthetic-user', requestId: `${scriptId}-selected-01`,
         scenario: script.scenario, conversation, useScriptScenario: true });
       expect(response.mode).toBe('ai');
-      expect(generateConversation).toHaveBeenCalledWith(script.scenario, { plan: 'free', ...conversation });
+      const { whatIf, ...freeScenario } = script.scenario;
+      expect(generateConversation).toHaveBeenCalledWith(freeScenario, { plan: 'free', ...conversation });
       expect(quota.reserve).toHaveBeenCalledOnce();
     }
 
@@ -147,7 +176,8 @@ describe('internal AI guidance orchestration with mocked Gemini', () => {
     const scriptedConversation = { question: script.turns[0].question, history: [] };
     await orchestrator.generate({ userId: 'synthetic-user', requestId: 'developer-script-turn-01',
       scenario: script.scenario, conversation: scriptedConversation, useScriptScenario: true });
-    expect(scriptedProvider).toHaveBeenCalledWith(script.scenario, { plan: 'free', ...scriptedConversation });
+    const { whatIf, ...freeScenario } = script.scenario;
+    expect(scriptedProvider).toHaveBeenCalledWith(freeScenario, { plan: 'free', ...scriptedConversation });
     expect(quota.reserve).toHaveBeenCalledOnce();
 
     const localProvider = vi.fn();

@@ -130,7 +130,7 @@ const CONVERSATION_RESPONSE_JSON_SCHEMA = Object.freeze({
 });
 
 const SYSTEM_INSTRUCTION = 'Give brief, general money guidance for the supplied fictional scenario only. Do not calculate or repeat amounts; backend calculations are authoritative. Return one to three plain-language tips and one caution as JSON. Do not provide investment, tax, credit, legal, guaranteed-return or transaction instructions. Do not include numbers, currency values, URLs or personal data. When a backend-computed what-if comparison is supplied, describe only its direction and uncertainty; do not recalculate it.';
-const CONVERSATION_INSTRUCTION = 'You are a concise conversational guide for a fictional money scenario. Understand the current question in light of the short conversation history. Answer the actual question in one to three simple, useful points. Ask one brief clarification only if essential information is missing. Do not calculate, invent or repeat amounts; backend calculations and facts in the fictional scenario are authoritative. Do not provide investment, tax, credit, legal, guaranteed-return or transaction instructions. Return JSON with points and clarification (null when not needed). Do not include numerals, currency values, URLs or personal data.';
+const CONVERSATION_INSTRUCTION = 'You are a concise conversational guide for a fictional money scenario. Understand the current question in light of the short conversation history. Answer the actual question in one to three simple, useful points. Ask one brief clarification only if essential information is missing. Do not calculate, invent or repeat amounts; backend calculations and facts in the fictional scenario are authoritative. Do not provide investment, tax, credit, legal, guaranteed-return or transaction instructions. Return JSON with points and an optional clarification. Omit clarification when it is not needed. Do not include numerals, currency values, URLs or personal data.';
 
 function requestBodyFor(input, plan, conversation = null) {
   if (conversation) {
@@ -138,7 +138,9 @@ function requestBodyFor(input, plan, conversation = null) {
       parts: [{ text: item.content }] }));
     const prompt = JSON.stringify({ fictionalScenario: input, currentQuestion: conversation.question });
     return {
-      systemInstruction: { parts: [{ text: CONVERSATION_INSTRUCTION }] },
+      systemInstruction: { parts: [{ text: CONVERSATION_INSTRUCTION + (plan === 'pro'
+        ? ' Explain the supplied what-if comparison when present and give practical trade-offs.'
+        : ' Keep the guidance basic and concise.') }] },
       contents: [...priorTurns, { role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
         responseMimeType: 'application/json', responseJsonSchema: CONVERSATION_RESPONSE_JSON_SCHEMA },

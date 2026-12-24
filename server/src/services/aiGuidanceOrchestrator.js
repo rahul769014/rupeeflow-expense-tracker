@@ -3,7 +3,7 @@ import { createRuleBasedGuidance } from './moneyGuideRules.js';
 import { estimateGeminiConversationInputTokens, estimateGeminiInputTokens, geminiConversationInputSchema,
   geminiConversationResponseSchema, geminiGuidanceSchema, geminiScenarioSchema } from './geminiService.js';
 import { paiseToRupeeString } from '../utils/money.js';
-import { AI_CONVERSATION_PROVIDER_SCENARIO } from './aiConversationScripts.js';
+import { AI_CONVERSATION_PROVIDER_SCENARIO, AI_CONVERSATION_SCRIPTS } from './aiConversationScripts.js';
 
 const BASE_CATEGORIES = Object.freeze({
   food: 'Food & Dining', housing: 'Housing', transport: 'Transportation', utilities: 'Utilities',
@@ -144,6 +144,14 @@ function safeQuota(reservation, entitlement) {
 function conversationFallbackPoints(baseRule, metrics, conversation) {
   const question = conversation?.question?.trim().toLowerCase();
   const top = metrics.currentCategories[0];
+  const purchaseFollowup = AI_CONVERSATION_SCRIPTS['purchase-decisions'].turns[1].question.toLowerCase();
+  if (question === purchaseFollowup && baseRule.tool === 'purchaseAssistant') {
+    return [
+      'If the purchase leaves too little for essentials, delay it until those costs are covered.',
+      'Compare the lower-cost option with the recorded upcoming bills before deciding.',
+      'Keep an emergency buffer aside; the estimate does not include savings outside the records.',
+    ];
+  }
   if (question === 'why does that matter for the money left this month?' && top) {
     const month = metrics.currentMonth;
     return [
@@ -155,7 +163,14 @@ function conversationFallbackPoints(baseRule, metrics, conversation) {
   return [baseRule.summary, ...(baseRule.recommendations || [])].filter(Boolean);
 }
 
-export function createAiGuidanceOrchestrator({ quotaService, geminiService, clock = () => new Date() } = {}) {
+// Provider dispatch is limited to the exact server-owned development scripts.
+function isApprovedDevelopmentScript({ scenario, conversation, useScriptScenario }) {
+  return process.env.NODE_ENV === 'development' && process.env.MONEY_GUIDE_CHAT_INTERNAL_ENABLED === 'true' &&
+    useScriptScenario === true && Boolean(conversation) && Object.values(AI_CONVERSATION_SCRIPTS).some(script =>
+      script.scenario === scenario && script.turns.some(turn => turn.question === conversation.question));
+}
+export function createAiGuidanceOrchestrator({ quotaService, geminiService, clock = () => new Date(),
+  allowProviderDispatch = isApprovedDevelopmentScript } = {}) {
   if (typeof quotaService?.reserve !== 'function' || typeof quotaService?.getEntitlement !== 'function' ||
       typeof quotaService?.getProviderDispatchGate !== 'function' || typeof geminiService?.generateGuidance !== 'function') {
     throw new Error('AI guidance orchestration dependencies are required');
@@ -179,7 +194,9 @@ export function createAiGuidanceOrchestrator({ quotaService, geminiService, cloc
       let entitlement;
       try { entitlement = await quotaService.getEntitlement(userId, now); }
       catch {
-        return { ...baseRule, fallbackReason: 'quota_unavailable', quota: safeQuota(null, null), whatIfComparison: null };
+        return { ...baseRule, mode: 'rule_based', aiConnected: false,
+          ...(cleanConversation ? { points: conversationFallbackPoints(baseRule, baselineMetrics, cleanConversation) } : {}),
+          fallbackReason: 'quota_unavailable', quota: safeQuota(null, null), whatIfComparison: null };
       }
       const proComparison = entitlement.plan === 'pro' ? comparison : null;
       const fallback = (reason, reservation = null) => ({ ...baseRule, mode: 'rule_based', aiConnected: false,
@@ -187,8 +204,9 @@ export function createAiGuidanceOrchestrator({ quotaService, geminiService, cloc
         fallbackReason: reason, quota: safeQuota(reservation, entitlement), whatIfComparison: proComparison });
 
       if (ruleBasedOnly) return fallback('free_text_is_local_only');
+      if (!allowProviderDispatch({ scenario, conversation: cleanConversation, useScriptScenario })) return fallback('provider_scope_disabled');
 
-      if (entitlement.plan === 'pro' && (!cleanScenario.whatIf || !isRelevantWhatIf(cleanScenario.tool, cleanScenario.whatIf))) {
+      if (entitlement.plan === 'pro' && cleanScenario.whatIf && !isRelevantWhatIf(cleanScenario.tool, cleanScenario.whatIf)) {
         return fallback('what_if_required');
       }
 
@@ -202,7 +220,7 @@ export function createAiGuidanceOrchestrator({ quotaService, geminiService, cloc
       const providerScenario = { ...cleanScenario };
       delete providerScenario.whatIf;
       delete providerScenario.whatIfComparison;
-      if (entitlement.plan === 'pro') {
+      if (entitlement.plan === 'pro' && cleanScenario.whatIf) {
         providerScenario.whatIf = { ...cleanScenario.whatIf,
           remainingPaise: subtractPaise(cleanScenario.whatIf.incomePaise ?? cleanScenario.incomePaise,
             cleanScenario.whatIf.expensesPaise ?? cleanScenario.expensesPaise) };

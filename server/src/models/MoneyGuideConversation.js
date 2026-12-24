@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { AI_CONVERSATION_SCRIPT_IDS } from '../services/aiConversationScripts.js';
 
 const contextTurnSchema = new mongoose.Schema({
   role: { type: String, enum: ['user', 'assistant'], required: true },
@@ -22,7 +23,7 @@ const messageSchema = new mongoose.Schema({
 
 const moneyGuideConversationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
-  scriptId: { type: String, enum: ['student-monthly-review', 'expense-reduction', 'purchase-decisions', 'savings-planning'], required: true },
+  scriptId: { type: String, enum: AI_CONVERSATION_SCRIPT_IDS, required: true },
   title: { type: String, required: true, trim: true, maxlength: 60 },
   messages: { type: [messageSchema], default: [] },
   messageCount: { type: Number, default: 0, min: 0, max: 40 },

@@ -3,7 +3,7 @@ export const AI_CONVERSATION_SCRIPTS = Object.freeze({
     title: 'Monthly review',
     description: 'Review the fictional student’s month and spending habits.',
     scenario: Object.freeze({ fictional: true, tool: 'spendingInsights', period: 'month_to_date',
-      incomePaise: 5000000, expensesPaise: 3200000, remainingPaise: 1800000,
+      incomePaise: 5000000, expensesPaise: 3200000, remainingPaise: 1800000, averageMonthlySurplusPaise: 1400000,
       previousIncomePaise: 4800000, previousExpensesPaise: 3100000,
       categoryBreakdown: Object.freeze([
         Object.freeze({ category: 'food', expensePaise: 1600000 }),
@@ -38,7 +38,7 @@ export const AI_CONVERSATION_SCRIPTS = Object.freeze({
     description: 'Think through a planned purchase and upcoming essential costs.',
     scenario: Object.freeze({ fictional: true, tool: 'purchaseAssistant', period: 'planned_purchase',
       incomePaise: 5000000, expensesPaise: 3200000, remainingPaise: 1800000,
-      upcomingExpensesPaise: 200000, plannedPurchasePaise: 1500000 }),
+      upcomingExpensesPaise: 200000, plannedPurchasePaise: 1500000, whatIf: Object.freeze({ plannedPurchasePaise: 500000 }) }),
     turns: Object.freeze([
       Object.freeze({ id: 'purchase-decision-review', question: 'For this fictional student, what should they check before deciding whether to make the planned purchase? Consider the backend-calculated money left after upcoming recorded costs. Do not calculate or state amounts.',
         contextAfter: 'The previous answer reviewed the fictional planned purchase against the remaining amount and recorded upcoming costs.' }),
@@ -50,14 +50,39 @@ export const AI_CONVERSATION_SCRIPTS = Object.freeze({
     description: 'Plan a realistic savings goal using the fictional recorded pace.',
     scenario: Object.freeze({ fictional: true, tool: 'savingsPlanner', period: 'savings_goal',
       incomePaise: 5000000, expensesPaise: 3200000, remainingPaise: 1800000,
-      savingsTargetPaise: 5000000, months: 5, averageMonthlySurplusPaise: 1400000 }),
+      savingsTargetPaise: 5000000, months: 5, averageMonthlySurplusPaise: 1400000, whatIf: Object.freeze({ months: 7 }) }),
     turns: Object.freeze([
       Object.freeze({ id: 'savings-plan-review', question: 'For this fictional student, suggest a practical way to approach the savings goal using the backend-calculated monthly target and recent recorded pace. Mention how to protect essential costs. Do not calculate or state amounts.',
         contextAfter: 'The previous answer compared the fictional savings goal with its backend-calculated monthly target and recent pace.' }),
       Object.freeze({ id: 'savings-plan-followup', question: 'Based on your previous plan, what should the student adjust if their essential costs rise or the monthly target feels too difficult? Keep it realistic and do not state amounts.' }),
     ]),
   }),
+  'budget-planning': Object.freeze({
+    title: 'Budget planning',
+    description: 'Compare a fictional monthly limit with recorded spending.',
+    scenario: Object.freeze({ fictional: true, tool: 'budgetPlanner', period: 'month_to_date',
+      incomePaise: 5000000, expensesPaise: 3200000, remainingPaise: 1800000,
+      monthlyLimitPaise: 4000000, whatIf: Object.freeze({ monthlyLimitPaise: 3500000 }) }),
+    turns: Object.freeze([
+      Object.freeze({ id: 'budget-plan-review', question: 'For this fictional student, how does recorded spending compare with the monthly limit, and what should they review first? Do not calculate or state amounts.',
+        contextAfter: 'The previous answer compared the fictional monthly limit with recorded spending.' }),
+      Object.freeze({ id: 'budget-plan-followup', question: 'Considering the earlier budget advice, what should the student check before choosing the lower limit? Do not calculate or state amounts.' }),
+    ]),
+  }),
+  'monthly-summary': Object.freeze({
+    title: 'Monthly financial review',
+    description: 'Review the fictional month and compare the previous period.',
+    scenario: Object.freeze({ fictional: true, tool: 'monthlyReview', period: 'month_to_date',
+      incomePaise: 5000000, expensesPaise: 3200000, remainingPaise: 1800000,
+      previousIncomePaise: 4800000, previousExpensesPaise: 3100000 }),
+    turns: Object.freeze([
+      Object.freeze({ id: 'monthly-summary-review', question: 'For this fictional student, what does the monthly review show about income, spending and money left compared with the previous period? Do not calculate or state amounts.',
+        contextAfter: 'The previous answer reviewed the fictional student’s monthly cash flow and the previous period.' }),
+      Object.freeze({ id: 'monthly-summary-followup', question: 'Based on that review, which change should the student investigate first and what information would help explain it? Do not calculate or state amounts.' }),
+    ]),
+  }),
 });
+export const AI_CONVERSATION_SCRIPT_IDS = Object.freeze(Object.keys(AI_CONVERSATION_SCRIPTS));
 export const AI_CONVERSATION_PROVIDER_SCENARIO = AI_CONVERSATION_SCRIPTS['student-monthly-review'].scenario;
 // Fixed developer-authored fixture for the separately approved controlled Gemini verification.
 // It is not accepted or selected by the public/internal chat API.

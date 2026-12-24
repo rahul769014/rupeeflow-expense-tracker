@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { detectMoneyGuideIntent } from './moneyGuideIntent.js';
+import { paiseToRupeeString } from '../utils/money.js';
 import { aiConversationStartSchema, aiConversationTurnSchema } from '../validators/aiConversationValidator.js';
 import {
   AI_CONVERSATION_SCRIPTS, CANONICAL_ASSISTANT_CONTEXT, CANONICAL_CONVERSATION_QUESTIONS,
@@ -28,25 +29,60 @@ function containsPersonalData(question) {
     PERSONAL_FINANCIAL_TERMS.test(question);
 }
 function isContextualFollowup(question) {
-  return /^(?:why\b|how so\b|what does that mean\b|what about it\b|tell me more\b|can you explain\b|and then\b|what should i do next\b)/i
+  return /^(?:why\b|how so\b|what does that mean\b|what about it\b|tell me more\b|can you explain\b|and then\b|what should i do next\b|(?:what|how) about (?:the )?(?:more expensive|expensive|cheaper|higher-cost|lower-cost|other|first|second) (?:option|one)\b)/i
     .test(question.trim());
 }
 function scenarioForIntent(base, intent) {
-  const scenario = { ...base, tool: intent.tool };
-  delete scenario.remainingPaise;
+  const scenario = { ...base, tool: intent.tool, period: 'month_to_date' };
+  for (const key of ['remainingPaise', 'whatIf', 'plannedPurchasePaise', 'monthlyLimitPaise', 'savingsTargetPaise', 'months']) delete scenario[key];
   if (intent.tool === 'purchaseAssistant') {
     scenario.period = 'planned_purchase';
     scenario.plannedPurchasePaise = intent.amountPaise;
     if (intent.comparisonAmountPaise !== undefined) scenario.whatIf = { plannedPurchasePaise: intent.comparisonAmountPaise };
+  } else if (intent.tool === 'spendingInsights' && !scenario.categoryBreakdown) {
+    scenario.categoryBreakdown = AI_CONVERSATION_SCRIPTS['student-monthly-review'].scenario.categoryBreakdown;
   } else if (intent.tool === 'budgetPlanner') {
     scenario.monthlyLimitPaise = intent.amountPaise;
   } else if (intent.tool === 'savingsPlanner') {
     scenario.period = 'savings_goal';
     scenario.savingsTargetPaise = intent.amountPaise;
     scenario.months = intent.months;
-    scenario.averageMonthlySurplusPaise = 1400000;
   }
   return scenario;
+}
+function intentFromScript(scenario) {
+  const tool = scenario.tool;
+  const amountPaise = tool === 'purchaseAssistant' ? scenario.plannedPurchasePaise
+    : tool === 'budgetPlanner' ? scenario.monthlyLimitPaise : tool === 'savingsPlanner' ? scenario.savingsTargetPaise : undefined;
+  return { status: 'recognized', intent: tool, tool,
+    ...(amountPaise === undefined ? {} : { amountPaise }),
+    ...(tool === 'purchaseAssistant' && scenario.whatIf?.plannedPurchasePaise !== undefined
+      ? { comparisonAmountPaise: scenario.whatIf.plannedPurchasePaise } : {}),
+    ...(tool === 'savingsPlanner' ? { months: scenario.months } : {}) };
+}
+function focusedPurchasePoints(result, question) {
+  const focus = optionFocus(question);
+  const comparison = result.facts?.find(fact => fact.key === 'purchaseComparison')?.value;
+  if (!focus || !comparison) return null;
+  const { primaryPurchasePaise, alternativePurchasePaise, primaryAfterPurchasePaise, alternativeAfterPurchasePaise } = comparison;
+  if (![primaryPurchasePaise, alternativePurchasePaise, primaryAfterPurchasePaise, alternativeAfterPurchasePaise].every(Number.isSafeInteger)) return null;
+  const useAlternative = focus === 'second' ||
+    (['more expensive', 'expensive', 'higher-cost'].includes(focus) && alternativePurchasePaise > primaryPurchasePaise) ||
+    (['cheaper', 'lower-cost'].includes(focus) && alternativePurchasePaise < primaryPurchasePaise);
+  const remaining = useAlternative ? alternativeAfterPurchasePaise : primaryAfterPurchasePaise;
+  return ['This option leaves an estimated ₹' + paiseToRupeeString(remaining) + ' after recorded upcoming expenses.',
+    'Check essential costs and your emergency buffer before deciding.'];
+}
+function focusedSavingsTimelinePoints(result) {
+  const plan = result.facts?.find(fact => fact.key === 'savingsPlan')?.value;
+  if (!Number.isSafeInteger(plan?.targetPaise) || !Number.isSafeInteger(plan?.averageMonthlySurplusPaise) ||
+      plan.targetPaise <= 0 || plan.averageMonthlySurplusPaise <= 0) {
+    return ['The recent recorded pace does not support a reliable timeline.',
+      'Review essential costs and choose a timeline once a positive monthly remainder is recorded.'];
+  }
+  const months = Number((BigInt(plan.targetPaise) + BigInt(plan.averageMonthlySurplusPaise) - 1n) / BigInt(plan.averageMonthlySurplusPaise));
+  return [`At the recent recorded pace, the fictional target would take about ${months} whole months.`,
+    'This estimate assumes the same monthly remainder and excludes interest or future changes.'];
 }
 function titleFor(toolKey) {
   return ({ purchaseAssistant: 'Purchase decision', spendingInsights: 'Spending habits',
@@ -76,8 +112,19 @@ function issueNextToken(session, lastIntent, now) {
   session.requestId = randomUUID();
   return session.turnToken;
 }
+function optionFocus(question) {
+  const match = question.trim().match(/^(?:what|how) about (?:the )?(more expensive|expensive|cheaper|higher-cost|lower-cost|other|first|second) (?:option|one)\b/i);
+  return match?.[1]?.toLowerCase() || null;
+}
 function classificationFor(question, previousIntent) {
   let result = detectMoneyGuideIntent(question);
+  if (result.status === 'clarification' && result.reason === 'unsupported_question' && optionFocus(question) === 'other') {
+    return { status: 'clarification', clarifyingQuestion: 'Do you mean the first or second purchase option?' };
+  }
+  if (result.status === 'clarification' && result.reason === 'unsupported_question' && optionFocus(question) &&
+      (previousIntent?.tool !== 'purchaseAssistant' || previousIntent.comparisonAmountPaise === undefined)) {
+    return { status: 'clarification', clarifyingQuestion: 'Please give both purchase prices so I can compare the options.' };
+  }
   if (result.status === 'clarification' && result.reason === 'unsupported_question' &&
       previousIntent && isContextualFollowup(question) && !/\d|₹|\b(?:rs|inr)\b/i.test(question)) {
     return { ...previousIntent, status: 'recognized', contextualFollowup: true };
@@ -179,43 +226,49 @@ export function createAiConversationService({ orchestrator, historyStore, clock 
       if (session.turnToken !== turnToken) throw new AiConversationError('out_of_order', 'Continue the fictional conversation in order.');
       if (session.turnCount >= MAX_TURNS) throw new AiConversationError('capacity', 'This chat reached its turn limit. Start a new conversation.');
 
-      const saved = await historyStore.loadForResume(userId, session.conversationId);
-      if (saved.turnCount !== session.turnCount) throw new AiConversationError('out_of_order', 'This conversation changed in another session. Reopen it to continue.');
-
-      const script = AI_CONVERSATION_SCRIPTS[session.scriptId];
-      const isScriptedTurn = scriptedTurnId !== undefined;
-      const scriptedTurn = isScriptedTurn ? script.turns[session.scriptTurnIndex] : null;
-      if (isScriptedTurn && (!scriptedTurn || scriptedTurn.id !== scriptedTurnId)) {
-        throw new AiConversationError('out_of_order', 'Choose the next question in this fictional conversation.');
-      }
-
-      if (!isScriptedTurn && containsPersonalData(question)) {
-        return persistLocalReply(session, turnToken, { question, omitQuestion: true,
-          clarification: 'Please keep this conversation about the fictional student. Remove names, contact details, account numbers and personal financial records.' });
-      }
-
-      const classification = isScriptedTurn ? null : classificationFor(question, session.lastIntent);
-      if (classification && classification.status !== 'recognized') {
-        return persistLocalReply(session, turnToken, { question, clarification: classification.clarifyingQuestion });
-      }
-
-      const tool = isScriptedTurn ? script.scenario.tool : classification.tool;
-      const toolKey = tool === 'monthlyReview' ? 'monthlyReview' : tool;
-      const canonicalQuestion = isScriptedTurn ? scriptedTurn.question
-        : classification.contextualFollowup ? CANONICAL_FOLLOWUP_QUESTION : CANONICAL_CONVERSATION_QUESTIONS[toolKey];
-      const nextIntent = isScriptedTurn ? { status: 'recognized', intent: tool, tool }
-        : { status: 'recognized', intent: classification.intent, tool: classification.tool,
-          ...(classification.amountPaise === undefined ? {} : { amountPaise: classification.amountPaise }),
-          ...(classification.comparisonAmountPaise === undefined ? {} : { comparisonAmountPaise: classification.comparisonAmountPaise }),
-          ...(classification.months === undefined ? {} : { months: classification.months }) };
-      const scenario = isScriptedTurn ? script.scenario : scenarioForIntent(script.scenario, nextIntent);
-      const requestId = session.requestId;
-      const conversation = { question: canonicalQuestion, history: session.history.slice(-4) };
       const pending = (async () => {
+        const saved = await historyStore.loadForResume(userId, session.conversationId);
+        if (saved.turnCount !== session.turnCount) throw new AiConversationError('out_of_order', 'This conversation changed in another session. Reopen it to continue.');
+
+        const script = AI_CONVERSATION_SCRIPTS[session.scriptId];
+        const isScriptedTurn = scriptedTurnId !== undefined;
+        const scriptedTurn = isScriptedTurn ? script.turns[session.scriptTurnIndex] : null;
+        if (isScriptedTurn && (!scriptedTurn || scriptedTurn.id !== scriptedTurnId)) {
+          throw new AiConversationError('out_of_order', 'Choose the next question in this fictional conversation.');
+        }
+
+        if (!isScriptedTurn && containsPersonalData(question)) {
+          return persistLocalReply(session, turnToken, { question, omitQuestion: true,
+            clarification: 'Please keep this conversation about the fictional student. Remove names, contact details, account numbers and personal financial records.' });
+        }
+
+        const isSavingsTimelineSuggestion = !isScriptedTurn && session.scriptId === 'savings-planning' &&
+          question.trim().toLowerCase() === 'how long might the savings goal take?';
+        const classification = isScriptedTurn ? null : isSavingsTimelineSuggestion
+          ? { ...intentFromScript(script.scenario), contextualFollowup: true }
+          : classificationFor(question, session.lastIntent);
+        if (classification && classification.status !== 'recognized') {
+          return persistLocalReply(session, turnToken, { question, clarification: classification.clarifyingQuestion });
+        }
+
+        const tool = isScriptedTurn ? script.scenario.tool : classification.tool;
+        const toolKey = tool === 'monthlyReview' ? 'monthlyReview' : tool;
+        const canonicalQuestion = isScriptedTurn ? scriptedTurn.question
+          : classification.contextualFollowup ? CANONICAL_FOLLOWUP_QUESTION : CANONICAL_CONVERSATION_QUESTIONS[toolKey];
+        const nextIntent = isScriptedTurn ? intentFromScript(script.scenario)
+          : { status: 'recognized', intent: classification.intent, tool: classification.tool,
+            ...(classification.amountPaise === undefined ? {} : { amountPaise: classification.amountPaise }),
+            ...(classification.comparisonAmountPaise === undefined ? {} : { comparisonAmountPaise: classification.comparisonAmountPaise }),
+            ...(classification.months === undefined ? {} : { months: classification.months }) };
+        const scenario = isScriptedTurn || isSavingsTimelineSuggestion ? script.scenario : scenarioForIntent(script.scenario, nextIntent);
+        const requestId = session.requestId;
+        const conversation = { question: canonicalQuestion, history: session.history.slice(-4) };
         const result = await orchestrator.generate({ userId, requestId, scenario, conversation,
           useScriptScenario: isScriptedTurn, ruleBasedOnly: !isScriptedTurn });
-        const answer = Array.isArray(result.points) ? result.points
-          : Array.isArray(result.tips) ? result.tips : Array.isArray(result.recommendations) ? result.recommendations : [];
+        const focused = isSavingsTimelineSuggestion ? focusedSavingsTimelinePoints(result)
+          : classification?.contextualFollowup ? focusedPurchasePoints(result, question) : null;
+        const answer = focused || (Array.isArray(result.points) ? result.points
+          : Array.isArray(result.tips) ? result.tips : Array.isArray(result.recommendations) ? result.recommendations : []);
         const nextScriptTurnIndex = session.scriptTurnIndex + (isScriptedTurn ? 1 : 0);
         const nextScriptedTurn = script.turns[nextScriptTurnIndex] || null;
         const response = { conversationId: session.conversationId, scriptId: session.scriptId, mode: result.mode, points: answer,
@@ -242,12 +295,11 @@ export function createAiConversationService({ orchestrator, historyStore, clock 
         const nextTurnToken = issueNextToken(session, nextIntent, now.getTime());
         if (nextTurnToken) response.nextTurn = { turnToken: nextTurnToken };
         session.completed.set(turnToken, response);
-        session.pending = null;
         return response;
       })();
       session.pending = { turnToken, promise: pending };
       try { return await pending; }
-      catch (error) { session.pending = null; throw error; }
+      finally { if (session.pending?.turnToken === turnToken) session.pending = null; }
     },
   };
 }

@@ -9,6 +9,11 @@ import { NavIcon } from '../components/layout/NavIcon.jsx';
 import { requestMoneyGuide } from '../services/moneyGuideService.js';
 import { setAmountsVisible } from '../store/slices/uiSlice.js';
 
+const SUGGESTED_QUESTIONS = [
+  'Where did I spend the most this month?',
+  'How much money is left this month?',
+  'How can I plan a savings goal?',
+];
 const TOOLS = [
   { id: 'spendingInsights', name: 'Spending Insights', icon: 'reports', description: 'See where recorded spending is highest.', fields: [] },
   { id: 'budgetPlanner', name: 'Budget Planner', icon: 'wallet', description: 'Estimate whether your spending pace fits a limit.', fields: ['amount'] },
@@ -177,13 +182,24 @@ export function MoneyGuidePage() {
           <span className="rounded-full bg-surface-subtle px-2.5 py-1 text-label-md text-on-surface-variant">Rule-based</span></div>
           <p className="mt-1 text-body-sm text-on-surface-variant">Get a personal, rule-based answer using your recorded totals. Your question is not sent to Gemini.</p></div>
       </div>
+      <div className="mt-4">
+        <p className="mb-2 text-body-sm font-label">Try a question</p>
+        <div className="flex flex-wrap gap-2">
+          {SUGGESTED_QUESTIONS.map(question => <button key={question} type="button" disabled={!visible}
+            onClick={() => { setForm(previous => ({ ...previous, question })); setValidationError(''); }}
+            className="min-h-10 rounded-full border border-primary/30 bg-primary-container px-3 py-2 text-left text-body-sm text-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60">
+            {question}
+          </button>)}
+        </div>
+      </div>
       <form className="mt-4" onSubmit={submit}>
         <label className="block text-label-md" htmlFor="guide-question">Your money question
-          <textarea id="guide-question" className={`${input} mt-1 min-h-20 py-3`} maxLength={300} value={form.question}
+          <textarea id="guide-question" className={`${input} mt-1 min-h-20 py-3`} maxLength={300} value={visible ? form.question : ''} disabled={!visible}
             onChange={event => { setForm({ ...form, question: event.target.value }); setValidationError(''); }} placeholder="For example: How much money is left this month?" required />
         </label>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-body-sm text-on-surface-variant">Private rule-based processing · {form.question.length}/300</span>
-          <Button type="submit" loading={state.loading}>{state.loading ? 'Preparing…' : 'Get guidance'}</Button></div>
+        {!visible && <p className="mt-1 text-body-sm text-on-surface-variant">Show amounts to enter a question when privacy mode is on.</p>}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-body-sm text-on-surface-variant">Private rule-based processing · {visible ? form.question.length : 0}/300</span>
+          <Button type="submit" loading={state.loading} disabled={!visible}>{state.loading ? 'Preparing…' : 'Get guidance'}</Button></div>
       </form>
       {import.meta.env.DEV && <p className="mt-3 text-body-sm text-on-surface-variant">Internal fictional conversation testing is available in the <Link className="font-label text-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" to="/internal-chat">development chat</Link>. It uses a fixed fictional scenario, never your records or questions.</p>}
       {validationError && selected === 'askAi' && <p role="alert" className="mt-2 text-body-sm text-expense">{validationError}</p>}
@@ -208,15 +224,15 @@ export function MoneyGuidePage() {
         <form className="mt-3" onSubmit={submit}>
           {validationError && selected !== 'askAi' && <p role="alert" className="mb-2 text-body-sm text-expense">{validationError}</p>}
           {tool.fields.includes('amount') && <label className="block max-w-sm text-label-md" htmlFor="guide-amount">{selected === 'budgetPlanner' ? 'Monthly spending limit (₹)' : selected === 'purchaseAssistant' ? 'First purchase price (₹)' : 'Savings goal (₹)'}
-            <input id="guide-amount" className={`${input} mt-1`} type="text" inputMode="decimal" maxLength={13} value={form.amount} onChange={event => { setForm({ ...form, amount: event.target.value }); setValidationError(''); }} required />
+            <input id="guide-amount" className={`${input} mt-1`} type="text" inputMode="decimal" maxLength={13} value={visible ? form.amount : ''} disabled={!visible} onChange={event => { setForm({ ...form, amount: event.target.value }); setValidationError(''); }} required />
           </label>}
           {selected === 'purchaseAssistant' && <label className="mt-3 block max-w-sm text-label-md" htmlFor="guide-comparison-amount">Alternative purchase price (₹) · optional
-            <input id="guide-comparison-amount" className={`${input} mt-1`} type="text" inputMode="decimal" maxLength={13} value={form.comparisonAmount} onChange={event => { setForm({ ...form, comparisonAmount: event.target.value }); setValidationError(''); }} />
+            <input id="guide-comparison-amount" className={`${input} mt-1`} type="text" inputMode="decimal" maxLength={13} value={visible ? form.comparisonAmount : ''} disabled={!visible} onChange={event => { setForm({ ...form, comparisonAmount: event.target.value }); setValidationError(''); }} />
           </label>}
           {tool.fields.includes('months') && <label className="mt-3 block max-w-sm text-label-md" htmlFor="guide-months">Months to reach your goal
             <input id="guide-months" className={`${input} mt-1`} type="number" min="1" max="120" step="1" value={form.months} onChange={event => { setForm({ ...form, months: event.target.value }); setValidationError(''); }} required />
           </label>}
-          <Button className="mt-3" type="submit" loading={state.loading}>{state.loading ? 'Preparing…' : 'Get rule-based guidance'}</Button>
+          <Button className="mt-3" type="submit" loading={state.loading} disabled={!visible && tool.fields.includes('amount')}>{state.loading ? 'Preparing…' : 'Get rule-based guidance'}</Button>
         </form>
         {state.error && selected !== 'askAi' && <div className="mt-3"><StatusBanner variant="error" message={state.error} /><Button className="mt-2" size="sm" variant="secondary" onClick={() => run()}>Retry</Button></div>}
         {state.loading && metrics && selected !== 'askAi' && <p role="status" className="mt-3 text-body-sm text-on-surface-variant">Preparing rule-based guidance…</p>}

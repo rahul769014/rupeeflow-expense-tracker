@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import devLog from '../../scripts/local-dev-log.cjs';
+import devLog from './utils/localDevLog.cjs';
 import app from './app.js';
 import { connectDB, registerGracefulShutdown } from './config/db.js';
 import { validateRequiredEnv } from './config/env.js';

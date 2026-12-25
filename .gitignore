@@ -21,3 +21,32 @@ backups/
 # OS & editor files
 .DS_Store
 Thumbs.db
+
+# Private project history and historical archives
+/CODEX_REPORTS/
+/rupeeflow-project.zip
+/task-11-server-review.zip
+
+# Private keys and database/backup exports
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa
+id_ed25519
+*.bson
+*.bson.gz
+*.wt
+*.archive
+*.archive.gz
+*.dump
+*.dump.gz
+*.bak
+*.backup
+*.backup.gz
+*.7z
+*.zip
+
+# Local demo video; publish as a release asset
+/docs/assets/demo/rupeeflow-demo.mp4

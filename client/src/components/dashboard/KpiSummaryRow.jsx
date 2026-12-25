@@ -1,6 +1,6 @@
 import { formatYearMonthLabel } from '../../utils/formatDate.js';
 import { Skeleton } from '../common/Skeleton.jsx';
-import { MoneyAmount } from './MoneyAmount.jsx';
+import { MoneyAmount } from '../common/MoneyAmount.jsx';
 
 const CARDS = [
   { key: 'netPaise', title: 'Money Left', icon: 'account_balance_wallet', hero: true, description: 'Received minus spent' },

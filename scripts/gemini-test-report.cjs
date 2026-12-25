@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const defaultReport = path.join(root, 'CODEX_REPORTS', '41_GEMINI_CONVERSATIONAL_VERIFICATION.md');
+const defaultReport = path.join(root, 'CODEX_REPORTS', 'archive', 'original-reports', '41_GEMINI_CONVERSATIONAL_VERIFICATION.md');
 const topKeys = new Set(['scenario', 'model', 'attempts', 'turns', 'calculationAccurate', 'contextualUnderstanding', 'completedAt']);
 const turnKeys = new Set(['httpStatus', 'latencyMs', 'promptTokens', 'candidateTokens', 'pointwiseValid', 'fallback']);
 function requireExactKeys(value, keys, label) {

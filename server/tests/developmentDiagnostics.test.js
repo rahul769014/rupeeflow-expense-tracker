@@ -4,7 +4,7 @@ import request from 'supertest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import devLog from '../../scripts/local-dev-log.cjs';
+import devLog from '../src/utils/localDevLog.cjs';
 import { requestDiagnostics } from '../src/middleware/requestDiagnostics.js';
 import { appendGeminiTestResult, formatGeminiTestResult } from '../../scripts/gemini-test-report.cjs';
 

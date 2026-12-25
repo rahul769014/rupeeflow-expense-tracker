@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '../components/common/Button.jsx';
-import { EyeIcon } from '../components/dashboard/EyeIcon.jsx';
+import { EyeIcon } from '../components/common/EyeIcon.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
 import { NavIcon } from '../components/layout/NavIcon.jsx';
 import { sendInternalMoneyGuideChatTurn, startInternalMoneyGuideChat, listInternalMoneyGuideConversations,

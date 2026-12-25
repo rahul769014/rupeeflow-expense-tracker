@@ -2,19 +2,23 @@
 
 **Product Name:** RupeeFlow *(Workspace Folder: `Expense Tracker`)*  
 **Purpose:** Authoritative engineering rules for AI coding agents and developers implementing this project.  
-**Source-of-Truth Documents:** `PRD.md` (v1.1), `DESIGN.md`, `ARCHITECTURE.md` (Approved), `DATABASE.md`, `API.md`.
+**Source-of-Truth Documents:** `docs/PRD.md` (v1.1), `docs/DESIGN.md`, `docs/ARCHITECTURE.md` (Approved), `docs/DATABASE.md`, `docs/API.md`.
 
 ---
 
+## Public clone guidance
+
+Use [docs/README.md](docs/README.md) and the public API, database, architecture and design documents as the baseline. Private historical reports under CODEX_REPORTS are optional local evidence and are not included in GitHub clones. When they are absent, use the public specifications and current code; ask the owner about unresolved scope. Do not create replacement private reports or weaken safety rules. The V3 tokens and UI rules below remain authoritative.
+
 ## 1. Document Precedence & Consistency Rules
 
-1. **Follow Approved Docs Strictly:** Never invent unapproved features, endpoints, collections, libraries, or visual themes. Follow the approved Money Guide history, Budgets, and Phase 4E.1/4E.2 Savings Goals scope in `DATABASE.md`, `API.md`, and Reports 57/58; do not infer approval for adjacent UI/accounting features.
-2. **Resolved Overrides:** Where `DESIGN.md` (raw Google Stitch export) or early `PRD.md` drafts differ from the approved decisions in `ARCHITECTURE.md` (Sec. 15.2), `DATABASE.md` (Sec. 11), and `API.md`, follow the approved resolutions:
+1. **Follow Approved Docs Strictly:** Never invent unapproved features, endpoints, collections, libraries, or visual themes. Follow the approved Money Guide history, Budgets, and Phase 4E.1/4E.2 Savings Goals scope in `docs/DATABASE.md`, `docs/API.md`, and Reports 57/58; do not infer approval for adjacent UI/accounting features.
+2. **Resolved Overrides:** Where `docs/DESIGN.md` (raw Google Stitch export) or early `docs/PRD.md` drafts differ from the approved decisions in `docs/ARCHITECTURE.md` (Sec. 15.2), `docs/DATABASE.md` (Sec. 11), and `docs/API.md`, follow the approved resolutions:
    - **Product Name:** Use **RupeeFlow** in UI copy and titles. Keep the workspace folder name as `Expense Tracker`.
    - **Unified Transactions Flow:** Build `/transactions` with **Add Income** and **Add Expense** modals. Do **not** build separate `/income` or `/expenses` pages.
    - **Auth Scope:** Registration requires `name`, `email`, `password`, and `confirmPassword`. Do **not** implement `Continue with Google` or `Continue as Guest` in the MVP.
    - **Historical MVP Scope (superseded):** The original MVP dashboard included Monthly Cash Flow and Category Expense Breakdown. Later approved phases added Spending Reports, Budgets, Savings Goals, and Money Guide; follow current routes and reports below rather than treating this historical MVP note as a feature prohibition.
-   - **No Subscriptions / Post-core-MVP Scope:** Remove recurring pricing tiers and `Recurring` badges, and do not add custom category CRUD or expand CSV/PDF export beyond already approved features. Category-wise monthly budgets are approved only for Phase 4D.1 backend and Phase 4D.2 frontend. **Savings Goals backend and V3 frontend are approved for Phases 4E.1 and 4E.2** as specified by Reports 57/58 and API.md/DATABASE.md; do not add transfers, rollover, investment tracking or other accounting behavior. Preserve integer-paise calculations, Pro gates, owner scoping, and the rule that self-reported contributions never modify or imply transactions or bank transfers. Post-core-MVP **Razorpay Standard Checkout (Test Mode)** is implemented as a one-time **RupeeFlow Pro (₹199)** upgrade with manual renewal and no automatic charges.
+   - **No Subscriptions / Post-core-MVP Scope:** Remove recurring pricing tiers and `Recurring` badges, and do not add custom category CRUD or expand CSV/PDF export beyond already approved features. Category-wise monthly budgets are approved only for Phase 4D.1 backend and Phase 4D.2 frontend. **Savings Goals backend and V3 frontend are approved for Phases 4E.1 and 4E.2** as specified by Reports 57/58 and docs/API.md and docs/DATABASE.md; do not add transfers, rollover, investment tracking or other accounting behavior. Preserve integer-paise calculations, Pro gates, owner scoping, and the rule that self-reported contributions never modify or imply transactions or bank transfers. Post-core-MVP **Razorpay Standard Checkout (Test Mode)** is implemented as a one-time **RupeeFlow Pro (₹199)** upgrade with manual renewal and no automatic charges.
    - **Limited Gemini exception:** Phases 3F.3A–3F.3D approve only the server-side `gemini-3.5-flash-lite` adapter, persistent quotas, internal orchestration and shared provider-quota protection; Phases 3F.4–3F.5 approve local UI demonstrations, deterministic rule guidance and local question-intent detection only. Read reports 22 and 27–31 before changing this path. Keep `GEMINI_API_KEY` server-side. Application provider caps are 12 RPM, 200,000 conservatively estimated input tokens per rolling minute, and 400 RPD (RPD resets at midnight America/Los_Angeles); the independent app-wide dispatch cap must still be explicitly verified and nonzero. Do not enable public provider dispatch, send real user data or free-text questions to Gemini, modify financial records, turn on billing, or add paid fallback. Public use remains prohibited until privacy, age/audience and provider eligibility are formally resolved. Any separately authorized live Gemini verification must append sanitized structured metrics to report 41 via scripts/gemini-test-report.cjs before the test process exits; do not rely only on terminal output. All other AI/LLM or Open Banking work remains prohibited without separate approval.
 3. **Stop on New Conflicts:** If you encounter an unspecified requirement or contradiction between documents during implementation, stop and ask for clarification instead of guessing.
 4. **Keep Docs & Code Synced:** Do not silently alter API contracts, DB schemas, or design tokens in code without updating the corresponding `.md` specification upon approval.
@@ -31,7 +35,7 @@
 - **Testing Tools (`devDependencies` / External Only):** `Vitest`, `Supertest`, `React Testing Library`, and the guarded Playwright harness. Do not assume external TestSprite tooling is installed.
 
 ### 2.2 Folder Structure
-Follow the exact two-root layout defined in `ARCHITECTURE.md` Section 5:
+Follow the exact two-root layout defined in `docs/ARCHITECTURE.md` Section 5:
 - `client/src/`: `assets/`, `components/{common,layout,dashboard,transactions}/`, `pages/`, `router/router.jsx`, `store/{store.js,slices/}`, `services/`, `utils/`.
 - `server/src/`: `config/`, `constants/`, `controllers/`, `middleware/`, `models/`, `routes/`, `services/`, `utils/`, `validators/`, `seeds/`, `app.js`, `server.js`.
 - `server/tests/`: Backend unit and API integration tests (kept strictly outside runtime `src/`).
@@ -80,30 +84,30 @@ Follow the exact two-root layout defined in `ARCHITECTURE.md` Section 5:
    - **Routes** only map endpoints and attach middleware (`requireAuth`, `verifyCsrf`, `validateRequest`, rate limiters).
    - **Controllers** are thin HTTP adapters: read `req.user.id`, validated params/query/body, call services, set/clear cookies, and send JSON.
    - **Services** own all business rules, aggregations, money conversions, and ownership enforcement.
-2. **Validation (`API.md` Contract):**
+2. **Validation (`docs/API.md` Contract):**
    - Validate all incoming `body`, `params`, and `query` inputs strictly before controller execution.
    - Password rules (`register` and `changePassword`): minimum `8` characters, at least 1 letter and 1 number, and **maximum `72` UTF-8 bytes** (`Buffer.byteLength(password, 'utf8') <= 72`) for bcrypt safety.
    - Transaction rules: `type` (`'income' | 'expense'`), `amount` (`> 0`, max 2 decimals, max `₹100 Crore`), `categoryId` (valid `ObjectId`), `date` (valid ISO date); `title` (`<= 120` chars), `paymentMethod` (`'Cash' | 'Digital / UPI'`), and `note` (`<= 500` chars) are **optional**.
    - Pagination/sort rules: `page >= 1`, `1 <= limit <= 50`, allow-listed `sortBy` (`'date' | 'amountPaise' | 'createdAt'`), `sortOrder` (`'asc' | 'desc'`).
 3. **Standard JSON Responses & Errors:**
-   - Use `{ success: true, message?, data }` and `{ success: false, message, errors? }` consistently per `API.md`.
+   - Use `{ success: true, message?, data }` and `{ success: false, message, errors? }` consistently per `docs/API.md`.
    - Map `CastError` → `400`, validation errors → `400`, auth failure → `401`, CSRF/origin failure → `403`, missing/unowned record → `404`, duplicate email (`11000`) → `409`, rate limit → `429`, DB outage → `503`.
    - Never expose stack traces, Mongoose internals, or `.env` values in API responses.
 
 ---
 
-## 6. MongoDB & Mongoose Rules (`DATABASE.md`)
+## 6. MongoDB & Mongoose Rules (`docs/DATABASE.md`)
 
-1. **Approved Collections:** Models are approved for `users`, `categories`, `transactions`, `payments` (Razorpay Test Mode), `moneyGuideConversations` (internal chat history), `budgets` (Phase 4D.1 category limits), and `savingsGoals` plus `savingsGoalContributions` (Phase 4E.1 backend; Phase 4E.2 frontend). Do not create recurring subscription models. Follow `DATABASE.md`, `API.md` and Reports 57/58; do not add transfers, rollover, investment tracking or other accounting behavior without separate approval.
+1. **Approved Collections:** Models are approved for `users`, `categories`, `transactions`, `payments` (Razorpay Test Mode), `moneyGuideConversations` (internal chat history), `budgets` (Phase 4D.1 category limits), and `savingsGoals` plus `savingsGoalContributions` (Phase 4E.1 backend; Phase 4E.2 frontend). Do not create recurring subscription models. Follow `docs/DATABASE.md`, `docs/API.md` and Reports 57/58; do not add transfers, rollover, investment tracking or other accounting behavior without separate approval.
 2. **Integer Paise Storage:** Convert validated `amount` to `amountPaise = Math.round(amount * 100)` (`Number.isInteger`, `>= 1`) before writing, and compute all sums/balances in integer paise.
-3. **Category Consistency:** Seed the 14 default `PRD.md` categories idempotently (`upsert` on `{ slug, type, userId: null }`). Before saving or updating a transaction, verify `category` exists and `category.type === effectiveTransactionType`.
+3. **Category Consistency:** Seed the 14 default `docs/PRD.md` categories idempotently (`upsert` on `{ slug, type, userId: null }`). Before saving or updating a transaction, verify `category` exists and `category.type === effectiveTransactionType`.
 4. **Mandatory Backend Ownership Scoping:**
    - MongoDB does **not** enforce SQL-style row-level security.
    - **Forbidden:** Never call `findById`, `findByIdAndUpdate`, or `findByIdAndDelete` on user-owned documents.
    - **Required:** Always scope reads, updates, deletes, and aggregations with `userId: req.user.id` (`findOne({ _id, userId })`, `findOneAndUpdate({ _id, userId }, ...)`, `findOneAndDelete({ _id, userId })`). Return `404` if unmatched.
    - Mark `transactions.userId` as `immutable: true`.
 5. **Sensitive Field Protection:** Keep `users.passwordHash` as `select: false` and explicitly strip `passwordHash` and `__v` from all returned user DTOs.
-6. **Indexes:** Define all indexes specified in `DATABASE.md` Section 5 (including unique `{ email: 1 }` on `users`, unique `{ slug: 1, type: 1, userId: 1 }` on `categories`, and compound `userId` indexes on `transactions`).
+6. **Indexes:** Define all indexes specified in `docs/DATABASE.md` Section 5 (including unique `{ email: 1 }` on `users`, unique `{ slug: 1, type: 1, userId: 1 }` on `categories`, and compound `userId` indexes on `transactions`).
 
 ---
 
@@ -117,13 +121,13 @@ Follow the exact two-root layout defined in `ARCHITECTURE.md` Section 5:
 
 ---
 
-## 8. UI Consistency with `DESIGN.md`
+## 8. UI Consistency with `docs/DESIGN.md`
 
-- **Current V3 Design:** Follow `CODEX_REPORTS/04_UI_UX_DESIGN_SPECIFICATION.md` and shared Tailwind tokens. The principal purple is `#6D28D9`, hover `#5B21B6`, soft lavender `#EDE9FE`, canvas `#F8F7FC`, white cards, and light neutral borders. Income remains green and expenses red. Use readable dark text, consistent spacing, recognizable icons with labels, and the existing type scale.
+- **Current V3 Design:** Follow `CODEX_REPORTS/archive/original-reports/04_UI_UX_DESIGN_SPECIFICATION.md` and shared Tailwind tokens. The principal purple is `#6D28D9`, hover `#5B21B6`, soft lavender `#EDE9FE`, canvas `#F8F7FC`, white cards, and light neutral borders. Income remains green and expenses red. Use readable dark text, consistent spacing, recognizable icons with labels, and the existing type scale.
 - **Responsive Shell:** Keep the desktop sidebar and mobile bottom navigation responsive. Ensure page content clears the mobile navigation, dropdown text does not collide with its indicator, and layouts work at narrow 320px widths through desktop sizes.
 - **Accessibility:** Use semantic labels, keyboard-operable controls, visible focus, accessible names, appropriate dialog focus management and Escape behavior, and non-color-only status cues. Preserve reduced-motion and contrast behavior where already implemented.
 - **Assets and categories:** Reuse bundled local assets and existing category styles. Avoid external image downloads and do not introduce a parallel design system.
-- **Required Missing UI States (Build Using `DESIGN.md` Tokens):**
+- **Required Missing UI States (Build Using `docs/DESIGN.md` Tokens):**
   - `/settings` page (view profile, edit `name`, change password, logout).
   - Dashboard **Category Expense Breakdown** chart in the right column (replacing `Latest Budgets`).
   - Loading skeletons/spinners, Empty states (zero transactions & zero filter matches), inline field validation errors, API/network/session-expired error banners, success toasts, Transaction Detail view, pagination controls, and Delete Confirmation dialog.

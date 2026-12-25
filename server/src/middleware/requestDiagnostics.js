@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import devLog from '../../../scripts/local-dev-log.cjs';
+import devLog from '../utils/localDevLog.cjs';
 
 function routeForLog(req) {
   const routePath = typeof req.route?.path === 'string' ? req.route.path : null;

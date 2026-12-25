@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '../common/Button.jsx';
 import { Card } from '../common/Card.jsx';
 import { StatusBanner } from '../common/StatusBanner.jsx';
-import { HiddenChart, MoneyAmount } from '../dashboard/MoneyAmount.jsx';
+import { HiddenChart, MoneyAmount } from '../common/MoneyAmount.jsx';
 import { fetchSpendingComparison } from '../../services/reportService.js';
 import { formatInrFromPaise } from '../../utils/formatCurrency.js';
 

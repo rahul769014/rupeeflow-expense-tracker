@@ -1,121 +1,143 @@
-# RupeeFlow — Full-Stack Expense Tracker
+# RupeeFlow
 
-RupeeFlow is a full-stack personal expense and income tracker built with the MERN stack, featuring integer-paise monetary precision, interactive cash-flow and category analytics, responsive mobile-first layouts, and cross-origin cookie/CSRF authentication.
+**Track smarter. Spend wisely. Save better.**
 
-## Previously configured deployment URLs (not verified for this release)
+<p align="center">
+  <img src="docs/assets/banner.png" alt="RupeeFlow — full-stack personal finance management" width="100%">
+</p>
 
-- **App URL:** https://rupeeflow-expense-tracker.vercel.app
-- **Backend health URL:** https://rupeeflow-expense-tracker.onrender.com/api/health
+<p align="center">
+  <a href="https://rupeeflow-expense-tracker.vercel.app">Live demo</a> ·
+  <a href="docs/PROJECT_JOURNEY.md">Engineering case study</a> ·
+  <a href="docs/README.md">Technical documentation</a>
+</p>
 
-### One-Click Demo Account
+<p align="center">
+  <a href="https://github.com/rahul769014/rupeeflow-expense-tracker/actions/workflows/ci.yml"><img src="https://github.com/rahul769014/rupeeflow-expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
+  <img src="docs/assets/badges/react-frontend.svg" alt="React">
+  <img src="docs/assets/badges/node-js-24-runtime.svg" alt="Node.js 24">
+  <img src="docs/assets/badges/mongodb-atlas-database.svg" alt="MongoDB Atlas">
+  <img src="docs/assets/badges/razorpay-test-mode.svg" alt="Razorpay Test Mode">
+</p>
 
-Visitors and recruiters can click **Try Demo Account** on the `/login` page (or sign in manually) to explore a pre-populated ledger right away:
+RupeeFlow is a responsive personal finance application for tracking income and expenses in Indian rupees. It brings a searchable ledger, spending reports and planning tools together so users can understand where their money goes.
 
-- **Email:** `demo@rupeeflow.app`
-- **Password:** `Demo@1234`
+When records are scattered across notes and spreadsheets, it can be hard to compare spending or track a savings goal. RupeeFlow gives users one place to review their records and make plans.
 
-> **Automatic Demo Reset:** The demo account auto-seeds 14 default categories and 15 sample transactions across the current and previous months if not yet present, and automatically resets its transactions back to the clean 15-item baseline on logout (and on each fresh demo login) without affecting any other user accounts.
+## Contents
 
----
+[Preview](#preview) · [Features](#features) · [Free and Pro](#free-and-pro) · [Architecture](#architecture) · [Security](#security) · [Performance](#performance) · [Testing](#testing) · [Setup](#setup) · [Deployment](#deployment) · [Documentation](#documentation)
 
-## Core Features
+## Preview
 
-- **Authentication & Session Security:** Registration, login, logout, and profile/password management powered by JWTs stored in `HttpOnly` cookies, `bcryptjs` password hashing (with 72 UTF-8 byte boundary validation), and rate limiting.
-- **Cross-Origin CSRF Protection:** Double-submit `csrfToken` cookie + `X-CSRF-Token` / `X-XSRF-Token` header verification with `Origin`/`Referer` allow-listing and in-memory CSRF token synchronization.
-- **Income & Expense CRUD:** Add, view details, edit, and delete transactions through accessible modal workflows with inline field validation.
-- **Search, Filtering, Sorting & Pagination:** Filter ledger entries by search keyword, type (`income` / `expense`), category, payment method (`Digital / UPI` / `Cash`), and date range, with server-side sorting and pagination.
-- **Home Dashboard:** Exact integer-paise (`amountPaise`) monthly Money Left, Money Received and Money Spent summaries, spending categories and recent transactions, with a financial privacy toggle.
-- **RupeeFlow Pro (Razorpay Test Mode):** ₹199 for 30 days, one-time payment with manual renewal and no automatic charges. Checkout uses Razorpay-hosted payment methods. Payment History and eligible paid payments have printable/downloadable demo receipts; these are not GST invoices or tax receipts. Implemented Pro features include Category-wise Budgets, Savings Goals, Advanced Spending Comparisons, and PDF report export.
-- **Account Settings Hub (`/settings`):** Profile & password management, current plan & Razorpay payment history table, one-click CSV transaction export, Indian numbering currency display, and a `RESET`-confirmed Danger Zone to clear user transactions.
-- **Responsive V3 UI:** Responsive desktop sidebar and mobile bottom navigation, with core layouts verified down to 320px.
-- **Service readiness:** The guarded local launcher checks backend health, frontend availability and CSRF readiness before opening the local app. Hosted cold-start behavior is deployment-specific and has not been verified in this release.
+<p align="center">
+  <img src="docs/assets/screenshots/04-home-dashboard-desktop.png" alt="Home dashboard showing monthly summaries and spending categories" width="100%">
+</p>
 
----
+The dashboard brings Money Left, Money Received, Money Spent and recent activity into one view. Screenshots use fictional demo data.
 
-## Tech Stack
+| Desktop | Mobile |
+| --- | --- |
+| <img src="docs/assets/screenshots/05-transactions-desktop.png" alt="Desktop transaction list" width="100%"> | <img src="docs/assets/screenshots/16-transactions-mobile.png" alt="Mobile transaction list" width="250"> |
+| <img src="docs/assets/screenshots/06-spending-reports-desktop.png" alt="Spending reports and charts" width="100%"> | <img src="docs/assets/screenshots/15-home-dashboard-mobile.png" alt="Mobile home dashboard" width="250"> |
 
-- **Frontend:** React 19, Vite, Redux Toolkit, React Router (`createBrowserRouter`), Tailwind CSS
-- **Backend:** Node.js, Express.js, Mongoose (MongoDB ODM), Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`
-- **Database:** MongoDB (guarded persistent local replica set for development; MongoDB Atlas is a production deployment target that requires separate verification)
-- **Testing:** Vitest, Supertest, React Testing Library
-- **Hosting:** Vercel (`client/`) + Render (`server/`)
+### Demonstration video
 
----
+![RupeeFlow demonstration preview](docs/assets/screenshots/01-landing-desktop.png)
 
-## Architecture & Security Highlights
+**Video publication pending.** This image previews the application. The demonstration will be linked here after the owner publishes it as a release asset.
 
-- **Proxy and cookies:** Configure a bounded `TRUST_PROXY` value that matches the actual trusted deployment ingress; never assume a fixed proxy hop. Production cookies require HTTPS and secure cookie settings; local development uses the guarded local configuration.
-- **CSRF Protection:** The frontend obtains CSRF state through the app API and attaches the CSRF header to state-changing requests while sending cookies. Keep explicit origin allow-lists and verify actual cookie behavior in each hosted preview.
-- **Strict Ownership Isolation:** Every transaction read, update, deletion, and aggregation is strictly scoped to `userId: req.user.id` derived from the verified `HttpOnly` JWT cookie.
-- **Integer Paise Accounting:** Monetary values are validated as decimal strings (max 2 decimal places) and stored as integer `amountPaise` to eliminate floating-point drift.
+## Features
 
----
+- **Home and privacy** — Review monthly income, spending and money left. The eye control masks financial values and charts in the interface. [Privacy view](docs/assets/screenshots/14-home-privacy-masked-desktop.png)
+- **Transactions** — Add income or expenses, search and filter entries, correct them with a history, and restore soft-deleted entries during the 30-day recovery period. [Lifecycle](docs/assets/diagrams/transaction-lifecycle.svg)
+- **Spending Reports** — Explore monthly and yearly trends and category breakdowns. Export CSV data after confirming the privacy notice. Active Pro members can also [compare periods](docs/assets/screenshots/10-advanced-comparison-desktop.png).
+- **Money Guide** — Ask about affordability, spending, budgets or savings. The public guide uses deterministic backend rules and asks for missing information. Gemini is restricted to development-only fictional demonstrations. [Guide preview](docs/assets/screenshots/07-money-guide-rule-based-desktop.png)
+- **Planning** — Active Pro members can set [category budgets](docs/assets/screenshots/08-category-budgets-desktop.png) and record [savings contributions](docs/assets/screenshots/09-savings-goals-desktop.png). Contributions track progress and do not transfer money.
+- **Membership and account** — Review membership expiry and payment history, download eligible demo receipts, and manage profile information and photos. [Membership](docs/assets/screenshots/11-pro-membership-desktop.png) · [Account](docs/assets/screenshots/13-profile-settings-desktop.png)
 
-## Local Development Setup
+## Free and Pro
 
-### Prerequisites
+| Feature | Free | Pro |
+| --- | --- | --- |
+| Dashboard, transactions and recovery | Yes | Yes |
+| Monthly and yearly reports, CSV export | Yes | Yes |
+| Rule-based Money Guide | Yes | Yes |
+| Category budgets and savings goals | — | Yes |
+| Advanced spending comparisons | — | Yes |
+| PDF reports | — | Yes |
 
-- Node.js **24.x**. The root, client and server pin Node 24.24.0 in `.nvmrc`; package manifests require Node 24.x. Build/test wrappers enforce the verified portable 24.24.0 runtime on Windows and the native Node 24 runtime on Linux/macOS/hosting platforms.
-- Windows PowerShell users must invoke npm as `npm.cmd` (PowerShell may block `npm.ps1`). Linux/macOS users use native `npm`.
-- Local guarded development is Windows-specific. Standard dependency installation, frontend tests and production builds use native npm/Node 24 on supported platforms; the guarded Windows launcher remains a separate local-data workflow.
-- The portable runtime lives under ignored `work/tools/node-v24.24.0-win-x64`; no global PATH change is made. `Start-RupeeFlow.cmd` selects it automatically. For installs or direct development commands in PowerShell, run from the project root:
-  ```powershell
-  $rfNode = Join-Path (Get-Location) 'work\tools\node-v24.24.0-win-x64'
-  if (!(Test-Path (Join-Path $rfNode 'node.exe'))) { throw 'Portable Node 24.24.0 missing' }
-  $env:PATH = "$rfNode;$env:PATH"
-  if ((node --version) -ne 'v24.24.0') { throw 'Wrong Node runtime' }
-  ```
-- On Windows, test/build scripts verify and invoke this exact portable runtime automatically; they fail rather than falling back to system Node 26. On Linux/macOS, the same scripts require the invoking native Node major version to be 24 and use that executable without reading `work/`.
-- The machine-specific guarded local MongoDB configuration, original MongoDB binary/storage, and required environment files must already be provisioned. Do not substitute Atlas, initialize a replacement database, run seed/reset commands, or start the backend/Vite directly.
-- The portable Node archive and `.env.local-dev.json` are intentionally Git-ignored. A fresh clone does not include the MongoDB binary, private storage/backup paths or local environment files; provision a separate local setup using the guarded configuration process. Never copy this machine's config or database into GitHub. Standard frontend builds/tests do not use these files.
-- **Backend test prerequisites:** `npm run test:server:local` starts a disposable replica in a generated temporary directory. Windows uses its existing guarded local MongoDB binary configuration. Linux/macOS use `RUPEEFLOW_TEST_MONGOD=/absolute/path/to/mongod` or a `mongod` executable on `PATH`; the suite does not connect to a persistent/developer database. E2E tests use the same isolated binary and need Playwright Chromium on Linux/macOS (`npx playwright install chromium`). Windows keeps its existing Microsoft Edge workflow.
+Pro is a ₹199 **Razorpay Test Mode** one-time payment for 30 days with manual renewal. No automatic charges are scheduled. Real payments are outside the verified scope.
 
-### Install project dependencies
+## Architecture
 
-On Windows, first select the portable runtime as above. Then install only from the existing lockfiles (use `npm ci` instead of `npm.cmd ci` on Linux/macOS):
+![RupeeFlow system architecture](docs/assets/diagrams/system-architecture.svg)
 
-    cd client
-    npm.cmd ci
-    cd ../server
-    npm.cmd ci
-    cd ..
+The React client uses Redux Toolkit for shared state and calls the Express REST API. Middleware checks requests and sessions, controllers call services, and Mongoose reads or writes MongoDB documents. Amounts are stored as integer paise. The API owns financial calculations and checks record ownership and active Pro access.
 
-Do not copy machine credentials into documentation or Git. Use the `.env.example` files only to understand variable names and safe placeholders. They are not runnable production configurations: replace every placeholder privately, set a topology-correct `TRUST_PROXY`, and keep dispatch/payment credentials in the appropriate private service environment. The actual local guard/config and `.env` files remain private and Git-ignored.
+| Technology | Purpose |
+| --- | --- |
+| React, Vite, Tailwind CSS | Responsive pages and build tooling |
+| Redux Toolkit, React Router | Shared state and navigation |
+| Node.js 24, Express | REST API and request middleware |
+| MongoDB, Mongoose, Zod | Document storage, models and validation |
+| Cloudinary, Razorpay | Authenticated profile photos and Test Mode checkout |
+| jsPDF | Downloadable reports and receipts |
+| Vitest, Supertest, Playwright | Logic, API and isolated browser tests |
+| Vercel, Render, Atlas | Hosted frontend, backend and database |
 
-### Start the guarded local stack
+The [architecture guide](docs/ARCHITECTURE.md) and [database guide](docs/DATABASE.md) explain the request flow, models and relationships. See the [API reference](docs/API.md) for endpoints and examples.
 
-Use the persistent launcher in the repository root:
+### Repository layout
 
-    .\Start-RupeeFlow.cmd
-
-It runs the existing guarded npm.cmd run dev:local workflow, validates the original database identity and protected ports, and opens the site after health, frontend and CSRF readiness succeed. Keep its Command Prompt window open. For a foreground PowerShell session, use npm.cmd run dev:local from the root. Do not run the retired server dev command, direct backend/Vite commands, or seed scripts.
-
-The local site is normally http://127.0.0.1:5199/; the API is proxied through port 5102 and the guarded local MongoDB replica uses port 27029. Follow AGENTS.md for ownership-aware stop and recovery steps.
-
----
-
-## Razorpay Test Mode
-
-RupeeFlow checkout is restricted to Razorpay **Test Mode** in local testing. The product is ₹199 for 30 days with manual renewal; it does not charge automatically. The hosted checkout collects payment details. Do not enter real card, bank, UPI, wallet, EMI or Pay Later credentials, and do not switch to Live Mode. Use only the current official Razorpay Test Mode details when explicitly testing checkout.
-
-A payment becomes Pro only after server-side verification. Pending payments can be rechecked; only verified paid payments can produce a demo receipt. Receipts are not GST invoices and do not assert tax calculations. No live payment configuration or public Gemini dispatch is enabled by this local guide.
-
----
-
-## Verification Commands
-
-```powershell
-# Guarded backend suite against its isolated disposable replica (all platforms)
-npm.cmd run test:server:local
-
-# Frontend suite and production build (all platforms, native Node 24 outside Windows)
-cd client
-npm.cmd test
-npm.cmd run build
-cd ..
-
-# Isolated Playwright end-to-end tests with disposable synthetic data
-npm.cmd run test:e2e:local
+```text
+RupeeFlow/
+├── client/             React application and browser tests
+├── server/             Express API, models and tests
+├── scripts/            Guarded local startup and test tools
+├── docs/               Public guides and visual assets
+├── .github/workflows/  Continuous integration
+└── Start-RupeeFlow.cmd Windows local launcher
 ```
 
-On Linux/macOS, replace `npm.cmd` with `npm`. For a clean Vercel frontend project rooted at `client/`, use Node.js `24.x`, install from `client/package-lock.json`, and run `npm run build`. Render should select Node.js `24.x` and install/run the backend from `server/`; production service settings and secrets must be configured separately. These commands do not configure or deploy either host.
+Detailed [frontend](docs/assets/diagrams/frontend-structure.svg), [backend](docs/assets/diagrams/backend-structure.svg) and [project](docs/assets/diagrams/project-structure.svg) diagrams show each folder's role.
+
+## Security
+
+Passwords are hashed with bcrypt. Sessions use signed tokens in HttpOnly cookies, and state-changing requests require CSRF protection. The server validates input, checks ownership and enforces active Pro access. Payment verification protects against duplicate fulfillment. Profile uploads validate image content and size, and CSV exports protect against formula injection.
+
+The privacy toggle hides values on screen. It does not encrypt stored data or replace authorization. Review [authentication](docs/assets/diagrams/authentication-flow.svg), [payment](docs/assets/diagrams/payment-flow.svg) and [privacy](docs/assets/diagrams/financial-privacy-flow.svg) flows for details.
+
+## Performance
+
+Recorded local production builds reduced the initial JavaScript entry through route splitting and deferred PDF loading.
+
+| Measurement | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| Minified entry | 1,026.11 KB | 416.91 KB | 59.4% |
+| Gzip entry | 307.55 KB | 130.89 KB | 57.4% |
+| Transaction query service median | 166.81 ms | 25.05 ms | 85.0% |
+
+The query measurement used 10,000 synthetic transactions. Bundle reductions measure size, not page-loading speed. These are recorded local measurements, not production traffic statistics. [Bundle graph](docs/assets/diagrams/frontend-bundle-optimization.svg) · [Gzip graph](docs/assets/diagrams/gzip-bundle-optimization.svg) · [Query graph](docs/assets/diagrams/database-query-optimization.svg)
+
+## Testing
+
+**Milestone 19.9A** passed **195 backend tests, 130 frontend tests and 3 isolated E2E tests**, plus the production build. Afterward, a test-only email fixture correction passed **4 focused model tests**. The full suites were not rerun after that correction. An earlier focused checkpoint passed 69 frontend and 12 guarded backend tests.
+
+The [CI workflow](.github/workflows/ci.yml) runs frontend and guarded backend tests and builds the client. Check its run history for the latest results. [Testing summary](docs/assets/diagrams/testing-summary.svg)
+
+## Setup
+
+Use Node.js 24 and install dependencies from the client and server lockfiles. The [local setup guide](docs/SETUP.md) covers commands, Windows startup, isolated tests and the database identity guard.
+
+The guarded launcher requires a privately provisioned local MongoDB replica and identity configuration. Do not point it at Atlas or bypass its checks to start a fresh clone.
+
+## Deployment
+
+The client is hosted on Vercel, the API on Render and the database on MongoDB Atlas. Configure private environment values in the hosting dashboards. Keep Razorpay in Test Mode and public Gemini disabled. Review the [architecture guide](docs/ARCHITECTURE.md) before changing hosting settings.
+
+## Documentation
+
+Start with the [engineering case study](docs/PROJECT_JOURNEY.md) for the project journey, decisions and lessons. The [documentation index](docs/README.md) links to the [product requirements](docs/PRD.md), [design](docs/DESIGN.md), [API](docs/API.md), [database](docs/DATABASE.md) and [implementation history](docs/IMPLEMENTATION_PLAN.md).
+
+Known limits include UTC reporting boundaries, Test Mode payments and development-only Gemini. The privacy toggle protects the display, and a fresh clone does not include private local storage or credentials.

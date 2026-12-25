@@ -24,7 +24,7 @@ function logPath() {
   if (process.env.NODE_ENV !== 'development') return null;
   const configured = process.env.RUPEEFLOW_DEV_LOG_DIR;
   const dir = typeof configured === 'string' && path.isAbsolute(configured)
-    ? configured : path.join(__dirname, '..', 'work', 'dev-logs');
+    ? configured : path.join(__dirname, '..', '..', '..', 'work', 'dev-logs');
   return path.join(dir, LOG_NAME);
 }
 function rotate(file, nextBytes) {

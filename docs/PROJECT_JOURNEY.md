@@ -4,7 +4,7 @@ RupeeFlow is a personal finance tracker built around Indian rupees. It brings in
 
 The public app is a tracker, not a bank. It does not move money. Razorpay checkout remains in **Test Mode**. The public Money Guide uses deterministic rules; Gemini is restricted to fictional development demonstrations.
 
-[Watch the demonstration](assets/demo/rupeeflow-demo.mp4) · [Technical documentation index](README.md)
+[Demonstration video](../README.md#demonstration-video) · [Technical documentation index](README.md)
 
 ## 1. The problem and the first plan
 

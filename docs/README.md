@@ -24,3 +24,9 @@ Read the [RupeeFlow project journey](PROJECT_JOURNEY.md) for the problem, archit
 - [Screenshot collection](assets/screenshots/) · [Testing summary](assets/diagrams/testing-summary.svg)
 
 Screenshots use fictional demo data. Diagrams explain the current design at a high level. The source code defines the exact behavior when details change.
+
+## Demonstration video
+
+Watch the [walkthrough in the project README](../README.md#demonstration-video). The [cover image](assets/demo/rupeeflow-demo-thumbnail.png) is also available.
+
+The silent video is hosted as a GitHub attachment. Local MP4 files are excluded from Git. The [GitHub attachment guide](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/attaching-files) explains how to upload videos and use the generated URL.

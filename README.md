@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rahul769014/rupeeflow-expense-tracker/actions/workflows/ci.yml"><img src="https://github.com/rahul769014/rupeeflow-expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
-  <img src="docs/assets/badges/react-frontend.svg" alt="React">
-  <img src="docs/assets/badges/node-js-24-runtime.svg" alt="Node.js 24">
-  <img src="docs/assets/badges/mongodb-atlas-database.svg" alt="MongoDB Atlas">
-  <img src="docs/assets/badges/razorpay-test-mode.svg" alt="Razorpay Test Mode">
+  <a href="https://github.com/rahul769014/rupeeflow-expense-tracker/actions/workflows/ci.yml"><img src="https://github.com/rahul769014/rupeeflow-expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main" height="26"></a>
+  <img src="docs/assets/badges/react-frontend.svg" alt="React" height="26">
+  <img src="docs/assets/badges/node-js-24-runtime.svg" alt="Node.js 24" height="26">
+  <img src="docs/assets/badges/mongodb-atlas-database.svg" alt="MongoDB Atlas" height="26">
+  <img src="docs/assets/badges/razorpay-test-mode.svg" alt="Razorpay Test Mode" height="26">
 </p>
 
 RupeeFlow is a responsive personal finance application for tracking income and expenses in Indian rupees. It brings a searchable ledger, spending reports and planning tools together so users can understand where their money goes.
@@ -30,22 +30,35 @@ When records are scattered across notes and spreadsheets, it can be hard to comp
 
 ## Preview
 
-<p align="center">
-  <img src="docs/assets/screenshots/04-home-dashboard-desktop.png" alt="Home dashboard showing monthly summaries and spending categories" width="100%">
-</p>
+<a href="docs/assets/screenshots/04-home-dashboard-desktop.png"><img src="docs/assets/screenshots/04-home-dashboard-desktop.png" alt="Home dashboard with monthly summaries and spending categories" width="100%"></a>
 
-The dashboard brings Money Left, Money Received, Money Spent and recent activity into one view. Screenshots use fictional demo data.
+The dashboard brings Money Left, Money Received, Money Spent and recent activity into one view. Screenshots use fictional demo data. Select any screenshot to open the original image.
 
-| Desktop | Mobile |
-| --- | --- |
-| <img src="docs/assets/screenshots/05-transactions-desktop.png" alt="Desktop transaction list" width="100%"> | <img src="docs/assets/screenshots/16-transactions-mobile.png" alt="Mobile transaction list" width="250"> |
-| <img src="docs/assets/screenshots/06-spending-reports-desktop.png" alt="Spending reports and charts" width="100%"> | <img src="docs/assets/screenshots/15-home-dashboard-mobile.png" alt="Mobile home dashboard" width="250"> |
+### Desktop previews
+
+**Transactions**
+
+<a href="docs/assets/screenshots/05-transactions-desktop.png"><img src="docs/assets/screenshots/05-transactions-desktop.png" alt="Desktop transaction list" width="100%"></a>
+
+**Spending Reports**
+
+<a href="docs/assets/screenshots/06-spending-reports-desktop.png"><img src="docs/assets/screenshots/06-spending-reports-desktop.png" alt="Desktop spending reports and charts" width="100%"></a>
+
+### Mobile previews
+
+**Home summary**
+
+<a href="docs/assets/screenshots/17-home-dashboard-summary-mobile.png"><img src="docs/assets/screenshots/17-home-dashboard-summary-mobile.png" alt="Mobile Home financial summary and categories" width="340"></a>
+
+**Transactions**
+
+<a href="docs/assets/screenshots/16-transactions-mobile.png"><img src="docs/assets/screenshots/16-transactions-mobile.png" alt="Mobile transaction list and filters" width="340"></a>
 
 ### Demonstration video
 
-![RupeeFlow demonstration preview](docs/assets/screenshots/01-landing-desktop.png)
+Watch the silent walkthrough of the dashboard, transactions, reports and planning tools.
 
-**Video publication pending.** This image previews the application. The demonstration will be linked here after the owner publishes it as a release asset.
+https://github.com/user-attachments/assets/5cfdbc59-723f-43fa-898f-94e96f39f1b1
 
 ## Features
 
@@ -110,7 +123,9 @@ The privacy toggle hides values on screen. It does not encrypt stored data or re
 
 ## Performance
 
-Recorded local production builds reduced the initial JavaScript entry through route splitting and deferred PDF loading.
+Recorded local production builds reduced the initial JavaScript entry through route splitting and deferred PDF loading. The graph shows the minified entry size in KB. Select it for the original SVG.
+
+<a href="docs/assets/diagrams/frontend-bundle-optimization.svg"><img src="docs/assets/diagrams/frontend-bundle-optimization.svg" alt="Minified frontend entry reduced from 1,026.11 KB to 416.91 KB" width="900"></a>
 
 | Measurement | Before | After | Reduction |
 | --- | ---: | ---: | ---: |

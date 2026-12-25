@@ -58,7 +58,7 @@ The dashboard brings Money Left, Money Received, Money Spent and recent activity
 
 Watch the silent walkthrough of the dashboard, transactions, reports and planning tools.
 
-https://github.com/user-attachments/assets/5cfdbc59-723f-43fa-898f-94e96f39f1b1
+https://github.com/user-attachments/assets/2cda2d9f-3c0d-41f6-b116-e730aded52d4
 
 ## Features
 

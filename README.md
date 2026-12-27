@@ -46,13 +46,10 @@ The dashboard brings Money Left, Money Received, Money Spent and recent activity
 
 ### Mobile previews
 
-**Home summary**
-
-<a href="docs/assets/screenshots/17-home-dashboard-summary-mobile.png"><img src="docs/assets/screenshots/17-home-dashboard-summary-mobile.png" alt="Mobile Home financial summary and categories" width="340"></a>
-
-**Transactions**
-
-<a href="docs/assets/screenshots/16-transactions-mobile.png"><img src="docs/assets/screenshots/16-transactions-mobile.png" alt="Mobile transaction list and filters" width="340"></a>
+<p align="center">
+  <a href="docs/assets/screenshots/17-home-dashboard-summary-mobile.png"><img src="docs/assets/screenshots/17-home-dashboard-summary-mobile-cropped.png" alt="Mobile Home financial summary and categories" width="360"></a>
+  <a href="docs/assets/screenshots/16-transactions-mobile.png"><img src="docs/assets/screenshots/16-transactions-mobile-cropped.png" alt="Mobile transaction list and filters" width="360"></a>
+</p>
 
 ### Demonstration video
 

@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -25,6 +26,7 @@ describe.skipIf(!isolated)('category budgets with isolated MongoDB', () => {
     const email = `budgets-${label}-${new mongoose.Types.ObjectId()}@example.test`;
     const response = await agent.post('/api/auth/register').set('X-CSRF-Token', csrf)
       .send({ name: 'Budget Test', email, password: 'Synthetic123', confirmPassword: 'Synthetic123' }).expect(201);
+    await loginTestUser(agent, email, 'Synthetic123', csrf);
     return response.body.data.user.id;
   }
 

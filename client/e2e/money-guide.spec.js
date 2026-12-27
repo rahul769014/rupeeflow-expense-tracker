@@ -7,9 +7,15 @@ test('Money Guide layouts and internal chat states use isolated synthetic fixtur
   }
   await page.goto('/register');
   await page.locator('input[name="name"]').fill('Money Guide Synthetic');
-  await page.locator('input[name="email"]').fill('guide_' + Date.now() + '@rupeeflow.test');
+  const email = 'guide_' + Date.now() + '@rupeeflow.test';
+  await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill('SyntheticUser123');
   await page.locator('input[name="confirmPassword"]').fill('SyntheticUser123');
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText('Account created successfully. Please log in.')).toBeVisible();
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill('SyntheticUser123');
   await page.locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard$/);
 

@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -111,6 +112,7 @@ describe.skipIf(!connectedToTest)('authenticated money guide API with isolated t
       name: 'Guide Test', email, password: 'TestOnly123', confirmPassword: 'TestOnly123',
     }).expect(201);
     userIds.push(response.body.data.user.id);
+    await loginTestUser(agent, email, 'TestOnly123', token);
     return { agent, id: response.body.data.user.id };
   }
   async function currentCsrf(agent) { return (await agent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken; }

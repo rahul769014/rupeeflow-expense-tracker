@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -43,7 +44,7 @@ describe.skipIf(!hasTestDb)('Auth & User Profile integration flows (rupeeflow_te
     await disconnectDB();
   });
 
-  it('registers, sets HttpOnly cookie, hides passwordHash, hydrates /me, and rejects duplicate email', async () => {
+  it('registers without a session, then logs in with an HttpOnly cookie and rejects duplicate email', async () => {
     const agent = request.agent(app);
     const csrfToken = await getCsrfContext(agent);
 
@@ -63,7 +64,10 @@ describe.skipIf(!hasTestDb)('Auth & User Profile integration flows (rupeeflow_te
     expect(registerRes.body.data.user.passwordHash).toBeUndefined();
     expect(registerRes.body.data.token).toBeUndefined();
 
-    const setCookies = registerRes.headers['set-cookie']?.join(';') || '';
+    expect(registerRes.headers['set-cookie'] || []).not.toEqual(expect.arrayContaining([expect.stringMatching(/^token=/)]));
+    await agent.get('/api/auth/me').expect(401);
+    const login = await loginTestUser(agent, 'arjun.mehta@example.com', 'Password123', csrfToken);
+    const setCookies = login.headers['set-cookie']?.join(';') || '';
     expect(setCookies).toContain('token=');
     expect(setCookies).toContain('HttpOnly');
 
@@ -98,6 +102,7 @@ describe.skipIf(!hasTestDb)('Auth & User Profile integration flows (rupeeflow_te
         confirmPassword: 'Password123',
       })
       .expect(201);
+    await loginTestUser(agent, 'priya@example.com', 'Password123', csrfToken);
 
     csrfToken = await getCsrfContext(agent);
     await agent.post('/api/auth/logout').set('X-CSRF-Token', csrfToken).expect(200);
@@ -137,6 +142,8 @@ describe.skipIf(!hasTestDb)('Auth & User Profile integration flows (rupeeflow_te
     const account = { name: 'Cold Start Test', email: `cold-start-${Date.now()}@example.test`,
       password: 'SyntheticPass123', confirmPassword: 'SyntheticPass123' };
     await agent.post('/api/auth/register').set('X-CSRF-Token', csrfToken).send(account).expect(201);
+    await agent.get('/api/auth/me').expect(401);
+    await loginTestUser(agent, account.email, account.password, csrfToken);
     csrfToken = await getCsrfContext(agent);
     await agent.post('/api/auth/logout').set('X-CSRF-Token', csrfToken).expect(200);
 
@@ -175,6 +182,11 @@ describe.skipIf(!hasTestDb)('Auth & User Profile integration flows (rupeeflow_te
         confirmPassword: 'Password123',
       })
       .expect(201);
+
+    await loginTestUser(agentA, 'usera@example.com', 'Password123', csrfA);
+    await loginTestUser(agentB, 'userb@example.com', 'Password123', csrfB);
+    csrfA = await getCsrfContext(agentA);
+    csrfB = await getCsrfContext(agentB);
 
     // User A updates profile (attempting to pass userId in body must be ignored/isolated)
     csrfA = await getCsrfContext(agentA);

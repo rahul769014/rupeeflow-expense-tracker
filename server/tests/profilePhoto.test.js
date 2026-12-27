@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import sharp from 'sharp';
@@ -43,11 +44,13 @@ describe.skipIf(!isolated)('isolated profile photo API', () => {
   async function register() {
     const agent = request.agent(app);
     const t = await csrf(agent);
+    const email = 'photo-' + crypto.randomUUID() + '@example.com';
     const response = await agent.post('/api/auth/register').set('X-CSRF-Token', t).send({
-      name: 'Photo Tester', email: 'photo-' + crypto.randomUUID() + '@example.com',
+      name: 'Photo Tester', email,
       password: 'Password123', confirmPassword: 'Password123',
     }).expect(201);
     ids.push(response.body.data.user.id);
+    await loginTestUser(agent, email, 'Password123', t);
     return agent;
   }
   beforeAll(async () => {

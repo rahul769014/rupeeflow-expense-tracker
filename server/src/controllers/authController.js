@@ -26,7 +26,9 @@ function finishAuthentication(res, result, status, message) {
 
 export const register = asyncHandler(async (req, res) => {
   const result = await registerUser(req.validated.body);
-  return finishAuthentication(res, result, HTTP_STATUS.CREATED, 'Account created successfully');
+  return res.status(HTTP_STATUS.CREATED).json({
+    success: true, message: 'Account created successfully. Please log in.', data: { user: result.user },
+  });
 });
 
 export const login = asyncHandler(async (req, res) => {

@@ -65,6 +65,11 @@ async function registerSynthetic(page, email) {
   await page.locator('input[name="password"]').fill('SyntheticUser123');
   await page.locator('input[name="confirmPassword"]').fill('SyntheticUser123');
   await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/login$/, { timeout: 30000 });
+  await expect(page.getByText('Account created successfully. Please log in.')).toBeVisible();
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill('SyntheticUser123');
+  await page.locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30000 });
 }
 

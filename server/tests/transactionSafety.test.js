@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -17,6 +18,7 @@ async function register(email) {
   const token = (await agent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;
   await agent.post('/api/auth/register').set('X-CSRF-Token', token)
     .send({ name: 'Safety Test', email, password: 'TestOnly123', confirmPassword: 'TestOnly123' }).expect(201);
+  await loginTestUser(agent, email, 'TestOnly123', token);
   const csrf = (await agent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;
   return { agent, csrf };
 }

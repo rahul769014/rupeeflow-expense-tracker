@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -29,7 +30,8 @@ describe.skipIf(!isolated)('Savings Goals API on guarded isolated MongoDB', () =
       .send({ name: 'Savings Goal Test', email, password: 'Synthetic123', confirmPassword: 'Synthetic123' }).expect(201);
     const id = response.body.data.user.id;
     owners.push(new mongoose.Types.ObjectId(id));
-    return { agent, id, csrf };
+    const login = await loginTestUser(agent, email, 'Synthetic123', csrf);
+    return { agent, id, csrf: login.body.data.csrfToken };
   }
 
   async function activatePro(id, expiry = new Date(Date.now() + 86400000)) {

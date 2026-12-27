@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -57,6 +58,7 @@ describe.skipIf(!local)('Pro spending comparisons with isolated MongoDB', () => 
       .send({ name: 'Comparison Test', email, password: 'TestOnly123', confirmPassword: 'TestOnly123' }).expect(201);
     const id = response.body.data.user.id;
     userIds.push(new mongoose.Types.ObjectId(id));
+    await loginTestUser(agent, email, 'TestOnly123', csrf);
     return { id, agent };
   }
 

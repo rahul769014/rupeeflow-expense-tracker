@@ -89,6 +89,7 @@ export function LoginPage() {
       }
     >
       <div className="flex flex-col gap-4">
+        <StatusBanner variant="success" message={location.state?.registrationSuccess} />
         <StatusBanner variant="info" message={sessionExpiredMessage} />
         {isServerWaking && loading && (
           <StatusBanner variant="info" message="Waking up server, please wait..." />

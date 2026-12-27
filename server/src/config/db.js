@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import devLog from '../../../scripts/local-dev-log.cjs';
+import devLog from '../utils/localDevLog.cjs';
 
 let listenersRegistered = false;
 

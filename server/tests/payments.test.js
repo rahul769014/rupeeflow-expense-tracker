@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -37,6 +38,7 @@ async function registerAgent(name, email) {
     })
     .expect(201);
 
+  await loginTestUser(agent, email, 'Password123', csrfToken);
   const refreshedCsrfRes = await agent.get('/api/auth/csrf-token');
 
   return {

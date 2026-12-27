@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,6 +94,76 @@ describe('Routing, Auth Forms, AppLayout & Settings', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/loading rupeeflow/i);
     expect(screen.queryByRole('heading', { name: /welcome back/i })).not.toBeInTheDocument();
+  });
+
+  it('requires manual login after registration and protects the dashboard', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      const target = String(url);
+      if (target.endsWith('/auth/csrf-token')) return createJsonResponse({ success: true, data: { csrfToken: 'test-csrf' } });
+      if (target.endsWith('/auth/register')) return createJsonResponse({ success: true, data: { user: { id: 'new-user' } } }, 201);
+      if (target.endsWith('/auth/login')) {
+        const { password } = JSON.parse(options.body);
+        return password === 'Password123'
+          ? createJsonResponse({ success: true, data: { user: { id: 'new-user', name: 'Test User' }, csrfToken: 'login-csrf' } })
+          : createJsonResponse({ success: false, message: 'Invalid email or password' }, 401);
+      }
+      return createJsonResponse({ success: false, message: 'Authentication required' }, 401);
+    });
+    const { store, router } = renderApp({ initialEntries: ['/register'] });
+    fireEvent.change(await screen.findByLabelText('Full Name'), { target: { value: 'Test User' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'Password123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    expect(await screen.findByText('Account created successfully. Please log in.')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+    expect(store.getState().auth.isAuthenticated).toBe(false);
+    expect(store.getState().auth.user).toBeNull();
+    expect(screen.getByLabelText('Email')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/auth/login'))).toBe(false);
+    await act(async () => { await router.navigate('/dashboard'); });
+    expect(await screen.findByRole('heading', { name: 'Welcome Back' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Wrong123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    expect(await screen.findByText('Invalid email or password')).toBeInTheDocument();
+    expect(store.getState().auth.isAuthenticated).toBe(false);
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log In' }));
+    await waitFor(() => expect(store.getState().auth.isAuthenticated).toBe(true));
+  });
+
+  it('ends a demo session before registration and stops if logout fails', async () => {
+    let logoutAttempts = 0;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const target = String(url);
+      if (target.endsWith('/auth/csrf-token')) return createJsonResponse({ success: true, data: { csrfToken: 'csrf' } });
+      if (target.endsWith('/auth/logout')) {
+        logoutAttempts++;
+        return logoutAttempts === 1
+          ? createJsonResponse({ success: false, message: 'Logout failed' }, 503)
+          : createJsonResponse({ success: true, data: null });
+      }
+      if (target.endsWith('/auth/register')) return createJsonResponse({ success: true, data: { user: { id: 'new-user' } } }, 201);
+      return createJsonResponse({ success: false }, 401);
+    });
+    const { store } = renderApp({
+      initialEntries: ['/register'],
+      authOverrides: { isAuthenticated: true, authStatus: 'authenticated', user: { id: 'demo', isDemoSession: true } },
+    });
+    fireEvent.change(await screen.findByLabelText('Full Name'), { target: { value: 'Test User' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'Password123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    expect(await screen.findByText('Logout failed')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/auth/register'))).toBe(false);
+    expect(store.getState().auth.isAuthenticated).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    expect(await screen.findByText('Account created successfully. Please log in.')).toBeInTheDocument();
+    expect(store.getState().auth.isAuthenticated).toBe(false);
   });
 
   it('validates RegisterPage inputs including >72 UTF-8 bytes password and password mismatch', async () => {

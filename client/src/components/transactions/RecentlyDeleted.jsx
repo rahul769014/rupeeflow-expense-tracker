@@ -5,7 +5,7 @@ import { restoreTransaction } from '../../store/slices/transactionSlice.js';
 import { showToast } from '../../store/slices/uiSlice.js';
 import { formatDisplayDate } from '../../utils/formatDate.js';
 import { Button } from '../common/Button.jsx';
-import { MoneyAmount } from '../dashboard/MoneyAmount.jsx';
+import { MoneyAmount } from '../common/MoneyAmount.jsx';
 
 export function RecentlyDeleted({ visible }) {
   const dispatch = useDispatch();

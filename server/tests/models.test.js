@@ -18,12 +18,12 @@ describe('Mongoose models and default categories', () => {
   it('enforces User schema rules, select:false passwordHash, and email unique index', () => {
     const user = new User({
       name: 'Arjun Mehta',
-      email: 'ARJUN.MEHTA@GMAIL.COM',
+      email: 'Models-Fixture@example.com',
       passwordHash: '$2a$10$hashedpasswordexamplevalue',
     });
 
     expect(user.validateSync()).toBeUndefined();
-    expect(user.email).toBe('arjun.mehta@gmail.com');
+    expect(user.email).toBe('models-fixture@example.com');
     expect(user.toJSON().passwordHash).toBeUndefined();
     expect(User.schema.path('passwordHash').options.select).toBe(false);
     expect(User.schema.indexes()).toEqual(

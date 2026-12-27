@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -45,6 +46,7 @@ describe.skipIf(!local)('spending reports with isolated MongoDB', () => {
     const response = await agent.post('/api/auth/register').set('X-CSRF-Token', token)
       .send({ name: 'Report Test', email, password: 'TestOnly123', confirmPassword: 'TestOnly123' }).expect(201);
     owner = response.body.data.user.id;
+    await loginTestUser(agent, email, 'TestOnly123', token);
     other = new mongoose.Types.ObjectId();
     category = await Category.create({ name: 'Synthetic food', slug: 'reports-food-' + new mongoose.Types.ObjectId(), type: 'expense', isDefault: false, userId: owner });
     csrf = (await agent.get('/api/auth/csrf-token').expect(200)).body.data.csrfToken;

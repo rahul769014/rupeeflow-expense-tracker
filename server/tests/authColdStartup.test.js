@@ -72,8 +72,14 @@ describe.skipIf(!isolated)('first authentication after a cold backend startup', 
       'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrfToken,
     }, body: JSON.stringify({ name: 'Synthetic Cold Start', email, password, confirmPassword: password }) });
     expect(response.status).toBe(201);
-    cookie = cookiePairs(response);
+    cookie = mergeCookies(cookie, response);
     await response.json();
+    expect((await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookie } })).status).toBe(401);
+    response = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: {
+      'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrfToken,
+    }, body: JSON.stringify({ email, password }) });
+    expect(response.status).toBe(200);
+    cookie = mergeCookies(cookie, response);
 
     response = await fetch(`${baseUrl}/api/auth/csrf-token`, { headers: { Cookie: cookie } });
     csrfToken = (await response.json()).data.csrfToken;

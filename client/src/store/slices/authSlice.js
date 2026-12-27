@@ -139,11 +139,8 @@ const authSlice = createSlice({
         state.fieldErrors = [];
         state.sessionExpiredMessage = null;
       })
-      .addCase(registerUser.fulfilled, (state, action) => {
+      .addCase(registerUser.fulfilled, (state) => {
         state.loading = false;
-        state.user = action.payload;
-        state.isAuthenticated = true;
-        state.authStatus = 'authenticated';
       })
       .addCase(registerUser.rejected, (state, action) => {
         state.loading = false;

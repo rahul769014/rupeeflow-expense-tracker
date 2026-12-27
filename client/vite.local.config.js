@@ -1,7 +1,7 @@
 import { mergeConfig } from 'vite';
 import { randomUUID } from 'node:crypto';
 import base from './vite.config.js';
-import devLog from '../scripts/local-dev-log.cjs';
+import devLog from '../server/src/utils/localDevLog.cjs';
 
 const SAFE_NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE',
   'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN', 'ERR_STREAM_DESTROYED']);

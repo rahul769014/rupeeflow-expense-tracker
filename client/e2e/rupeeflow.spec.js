@@ -11,13 +11,18 @@ test('complete RupeeFlow isolated local user journey without starting payment', 
   await page.locator('a[href="/register"]').first().click();
   await expect(page).toHaveURL(/\/register$/);
 
-  // 2. Register unique timestamped user -> /dashboard
+  // 2. Register, then explicitly log in
   await page.locator('input[name="name"]').fill('Playwright E2E User');
   await page.locator('input[name="email"]').fill(uniqueEmail);
   await page.locator('input[name="password"]').fill('Password123');
   await page.locator('input[name="confirmPassword"]').fill('Password123');
   await page.locator('form button[type="submit"]').click();
 
+  await expect(page).toHaveURL(/\/login$/, { timeout: 30000 });
+  await expect(page.getByText('Account created successfully. Please log in.')).toBeVisible();
+  await page.locator('input[name="email"]').fill(uniqueEmail);
+  await page.locator('input[name="password"]').fill('Password123');
+  await page.locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30000 });
   await expect(page.getByText('Hi, Playwright')).toBeVisible();
 

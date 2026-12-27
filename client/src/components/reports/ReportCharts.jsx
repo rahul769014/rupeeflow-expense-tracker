@@ -1,4 +1,4 @@
-import { HiddenChart, MoneyAmount } from '../dashboard/MoneyAmount.jsx';
+import { HiddenChart, MoneyAmount } from '../common/MoneyAmount.jsx';
 
 
 const panel = 'min-w-0 rounded-2xl border border-outline-variant bg-surface-card p-4 shadow-card sm:p-6';

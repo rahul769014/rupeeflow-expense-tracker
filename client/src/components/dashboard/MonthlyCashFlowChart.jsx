@@ -1,4 +1,4 @@
-import { HiddenChart } from './MoneyAmount.jsx';
+import { HiddenChart } from '../common/MoneyAmount.jsx';
 import {
   formatCompactInrFromPaise,
   formatInrFromPaise,

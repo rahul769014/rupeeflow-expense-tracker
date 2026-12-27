@@ -6,14 +6,13 @@ import { InputField } from '../components/common/InputField.jsx';
 import { PasswordInput } from '../components/common/PasswordInput.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
 import { AuthShell } from '../components/layout/AuthShell.jsx';
-import { clearAuthError, registerUser } from '../store/slices/authSlice.js';
-import { showToast } from '../store/slices/uiSlice.js';
+import { clearAuthError, logoutUser, registerUser } from '../store/slices/authSlice.js';
 import { validateRegisterForm } from '../utils/authValidation.js';
 
 export function RegisterPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { loading, error, fieldErrors } = useSelector((state) => state.auth);
+  const { loading, error, fieldErrors, isAuthenticated } = useSelector((state) => state.auth);
   const isServerWaking = useSelector((state) => state.ui.isServerWaking);
 
   const [name, setName] = useState('');
@@ -43,6 +42,12 @@ export function RegisterPage() {
     setLocalErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
 
+    // End an existing demo session before creating a personal account.
+    if (isAuthenticated) {
+      const logout = await dispatch(logoutUser());
+      if (!logoutUser.fulfilled.match(logout)) return;
+    }
+
     const result = await dispatch(
       registerUser({
         name: name.trim(),
@@ -53,8 +58,10 @@ export function RegisterPage() {
     );
 
     if (registerUser.fulfilled.match(result)) {
-      dispatch(showToast({ type: 'success', message: 'Account created successfully.' }));
-      navigate('/dashboard', { replace: true });
+      navigate('/login', {
+        replace: true,
+        state: { registrationSuccess: 'Account created successfully. Please log in.' },
+      });
     }
   };
 

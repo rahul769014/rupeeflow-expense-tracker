@@ -1,7 +1,7 @@
 import { ZodError } from 'zod';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import { AppError } from '../utils/AppError.js';
-import devLog from '../../../scripts/local-dev-log.cjs';
+import devLog from '../utils/localDevLog.cjs';
 
 const DB_ERROR_NAMES = new Set([
   'MongoNetworkError',

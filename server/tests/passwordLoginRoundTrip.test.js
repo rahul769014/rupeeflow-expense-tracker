@@ -1,3 +1,4 @@
+import { loginTestUser } from './authTestSession.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
@@ -30,8 +31,9 @@ describe.skipIf(!isolated)('password login round trip', () => {
     const registered = await agent.post('/api/auth/register').set('X-CSRF-Token', token)
       .send({ name: 'Roundtrip Test', email, password: oldValue, confirmPassword: oldValue }).expect(201);
     userId = registered.body.data.user.id;
-    token = registered.body.data.csrfToken;
-    const oldCookie = registered.headers['set-cookie'].find(value => value.startsWith('token='));
+    const login = await loginTestUser(agent, email, oldValue, token);
+    token = login.body.data.csrfToken;
+    const oldCookie = login.headers['set-cookie'].find(value => value.startsWith('token='));
     await agent.patch('/api/users/password').set('X-CSRF-Token', token)
       .send({ currentPassword: oldValue, newPassword: newValue, confirmNewPassword: newValue }).expect(200);
     const stored = await User.findOne({ _id: userId }).select('+passwordHash');

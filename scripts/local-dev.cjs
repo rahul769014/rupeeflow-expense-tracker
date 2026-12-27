@@ -8,7 +8,7 @@ const path = require('node:path');
 const {randomBytes} = require('node:crypto');
 const {root, config, uri, connect, verify, checkFiles} = require('./local-storage.cjs');
 const {backendCommand, startupErrorMessage} = require('./local-dev-config.cjs');
-const devLog = require('./local-dev-log.cjs');
+const devLog = require('../server/src/utils/localDevLog.cjs');
 const {verifyCsrfEndpoint} = require('./dev-readiness.cjs');
 const wait = ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const children = new Set();

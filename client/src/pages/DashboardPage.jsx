@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '../components/common/Button.jsx';
 import { StatusBanner } from '../components/common/StatusBanner.jsx';
 import { CategoryBreakdownCard } from '../components/dashboard/CategoryBreakdownCard.jsx';
-import { EyeIcon } from '../components/dashboard/EyeIcon.jsx';
+import { EyeIcon } from '../components/common/EyeIcon.jsx';
 import { KpiSummaryRow } from '../components/dashboard/KpiSummaryRow.jsx';
 import { MonthlyCashFlowChart } from '../components/dashboard/MonthlyCashFlowChart.jsx';
 import { RecentTransactionsCard } from '../components/dashboard/RecentTransactionsCard.jsx';

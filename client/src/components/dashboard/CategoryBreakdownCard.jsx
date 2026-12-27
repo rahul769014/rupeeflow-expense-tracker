@@ -2,7 +2,7 @@ import { getCategoryStyle } from '../../utils/categoryStyles.js';
 import { formatYearMonthLabel } from '../../utils/formatDate.js';
 import { EmptyState } from '../common/EmptyState.jsx';
 import { Skeleton } from '../common/Skeleton.jsx';
-import { HiddenChart, MoneyAmount } from './MoneyAmount.jsx';
+import { HiddenChart, MoneyAmount } from '../common/MoneyAmount.jsx';
 
 export function CategoryBreakdownCard({ breakdown = [], month, periodLabel, loading, amountsVisible = true, emptyTitle = 'No spending this month', emptyDescription = 'Expenses you add for this month will appear here.' }) {
   return (

@@ -10,7 +10,7 @@ const BCRYPT_SALT_ROUNDS = 12;
 const DUMMY_BCRYPT_HASH = '$2a$12$C6UzMDM.H6dfI/f/IKcEeO6q8Q9z9q9z9q9z9q9z9q9z9q9z9q9zO';
 
 /**
- * Registers a new user account and returns a safe user DTO + signed JWT.
+ * Registers a new account without creating an authenticated session.
  * @param {{ name: string, email: string, password: string }} payload
  */
 export async function registerUser({ name, email, password }) {
@@ -22,12 +22,7 @@ export async function registerUser({ name, email, password }) {
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
   const user = await User.create({ name, email, passwordHash });
-  const token = signAccessToken(user._id, user.sessionVersion ?? 0);
-
-  return {
-    user: await toUserDto(user),
-    token,
-  };
+  return { user: await toUserDto(user) };
 }
 
 /**

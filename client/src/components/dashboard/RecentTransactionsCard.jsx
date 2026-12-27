@@ -8,7 +8,7 @@ import { Button } from '../common/Button.jsx';
 import { EmptyState } from '../common/EmptyState.jsx';
 import { Modal } from '../common/Modal.jsx';
 import { Skeleton } from '../common/Skeleton.jsx';
-import { MoneyAmount } from './MoneyAmount.jsx';
+import { MoneyAmount } from '../common/MoneyAmount.jsx';
 
 const ACTIONS = [
   { label: 'View', icon: 'visibility', action: openDetailModal },

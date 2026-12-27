@@ -1,51 +1,74 @@
 # REST API
 
-The API is mounted under `/api`. JSON responses usually contain `success` and `data`. Errors include a message and an appropriate HTTP status. The health endpoint reports connectivity without exposing database credentials.
+The API is mounted under `/api`. JSON responses usually contain `success` and `data`, with an optional `message`. Errors contain `success: false` and a message; validation errors can also include `errors` with `field` and `message`. The server derives ownership from the authenticated session, never from a client-supplied user ID.
 
 ## Authentication and requests
 
-1. Request `GET /api/auth/csrf-token` and keep the response cookies.
-2. Send the returned CSRF token in the `X-CSRF-Token` header for state-changing requests. Send cookies with requests, including login and registration.
-3. Registration creates the account and returns a safe user profile without an authenticated session. The user must log in separately.
-4. Successful login sets the HttpOnly session cookie. Use `GET /api/auth/me` to read the authenticated user's safe profile.
-5. Logout uses CSRF protection and invalidates the session version. Protected routes check the session on the server.
+1. Call `GET /api/auth/csrf-token` with credentials enabled. Keep the cookie and the returned `data.csrfToken`.
+2. Send cookies and `X-CSRF-Token` on mutations, including registration and login. The server compares the header with the CSRF cookie using a timing-safe comparison. It checks Origin against configured origins, or Referer when Origin is absent. Requests without either header still need the matching token.
+3. Registration creates an account without a session. Log in separately. Login returns a safe user object and a CSRF token and sets the `token` HttpOnly cookie. The JWT includes the user ID and session version. The server verifies both before allowing protected requests.
+4. `GET /api/auth/me` reads the current safe profile and returns `data.user` and `data.csrfToken`. It sets the CSRF cookie as well. Logout checks CSRF, clears the cookie and invalidates the matching session version when a valid token is present.
 
-The browser uses an explicit origin allow-list and credentialed requests. Never put tokens in URLs or browser storage. Demo sessions have additional write restrictions.
+Production auth cookies are Secure, HttpOnly, SameSite=None and scoped to `/`. The CSRF cookie is not HttpOnly; it uses the same production Secure and SameSite settings. Development uses the configured non-production SameSite setting. Browser requests must use `credentials: 'include'`. The client can use the CSRF token returned in JSON when the API cookie is not readable from the frontend origin. Do not store JWTs in browser storage.
 
-## Endpoint groups
-
-| Method and path | Purpose |
+| Method and path | Access and behavior |
 | --- | --- |
-| `GET /api/health` | Service and database readiness |
-| `GET /api/auth/csrf-token` | Obtain CSRF state |
-| `POST /api/auth/register`, `/login`, `/logout` | Account and session actions |
-| `GET /api/auth/me` | Current user |
-| `PATCH /api/users/profile`, `/password` | Update account details |
-| `GET /api/users/profile-photo` | Read the current user's authenticated photo |
-| `POST /api/users/profile-photo`, `DELETE /api/users/profile-photo` | Upload or remove a photo |
-| `GET /api/categories` | List available categories |
-| `GET /api/dashboard/summary` | Monthly summary |
-| `GET /api/transactions`, `POST /api/transactions` | List or create ledger entries |
-| `GET /api/transactions/:id`, `PATCH /api/transactions/:id`, `DELETE /api/transactions/:id` | Read, correct or soft-delete an entry |
-| `GET /api/transactions/:id/history` | Correction history |
-| `GET /api/transactions/recently-deleted`, `POST /api/transactions/:id/restore` | Review and restore deleted entries |
-| `DELETE /api/transactions` | Clear the user's transactions with confirmation in the UI |
-| `GET /api/reports/spending`, `/spending/export` | Basic report and CSV |
-| `GET /api/reports/spending/compare`, `/spending/pdf-data` | Active-Pro comparison and PDF data |
-| `GET /api/budgets`, `POST /api/budgets`, `PATCH /api/budgets/:id`, `DELETE /api/budgets/:id` | Active-Pro monthly category limits |
-| `GET /api/savings-goals`, `POST /api/savings-goals` | Active-Pro goals |
-| `PATCH /api/savings-goals/:goalId`, `DELETE /api/savings-goals/:goalId` | Update or remove a goal |
-| `GET /api/savings-goals/:goalId/contributions`, `POST /api/savings-goals/:goalId/contributions` | List or add contributions |
-| `PATCH /api/savings-goals/:goalId/contributions/:contributionId`, `DELETE` at the same path | Correct or remove a contribution |
-| `POST /api/money-guide/guidance` | Rule-based guidance |
-| `GET /api/payments/history` | Payment history |
-| `POST /api/payments/create-order`, `/verify`, `/:orderId/reconcile` | Test checkout and server verification |
+| `GET /api/health` | Public readiness check |
+| `GET /api/auth/csrf-token` | Public; issues CSRF cookie and token |
+| `POST /api/auth/register` | CSRF and auth rate limit; creates account only |
+| `POST /api/auth/login` | CSRF and auth rate limit; creates session |
+| `POST /api/auth/logout` | CSRF; clears a valid session |
+| `GET /api/auth/me` | Authenticated safe profile |
 
-The public guide does not dispatch to Gemini. Internal chat routes require development-only gates and are not a public API feature.
+Registration takes `name` (trimmed 2–80 characters), `email` (valid, trimmed, lowercase, max 254), `password` (at least 8 characters, a letter and a number, max 72 UTF-8 bytes) and matching `confirmPassword`. Login takes `email` and a nonempty `password`. Invalid credentials return 401; duplicate email returns 409.
 
-## Example transaction
+Example registration body
 
-This fictional request uses a placeholder category ID. Replace it with an ID from the signed-in user's category list. Include the CSRF header and cookies.
+```json
+{
+  "name": "Example Student",
+  "email": "student@example.test",
+  "password": "ExamplePass123",
+  "confirmPassword": "ExamplePass123"
+}
+```
+
+Successful registration returns 201 with `data.user` and no auth cookie. Successful login returns 200 with `data.user` and `data.csrfToken`; the JWT is not in JSON. A missing or expired session returns 401 on protected reads.
+
+## Account and categories
+
+| Method and path | Body or result |
+| --- | --- |
+| `PATCH /api/users/profile` | Full account, CSRF; `{ "name": "Example Student" }`, same name limits as registration; 200 with user |
+| `PATCH /api/users/password` | Full account, CSRF; `currentPassword`, `newPassword`, `confirmNewPassword`. New password follows registration rules, must match confirmation and differ from current. 200 on success; 400 for incorrect current password |
+| `POST /api/users/profile-photo` | Full account, CSRF; multipart field `photo`. Still JPEG, PNG or WebP up to 5 MB, max 4096 pixels per dimension. Server re-encodes a 256 × 256 avatar |
+| `GET /api/users/profile-photo` | Authenticated private avatar; no-store response |
+| `DELETE /api/users/profile-photo` | Full account, CSRF; removes the photo reference and queues cleanup |
+| `GET /api/categories` | Authenticated; optional `type=income` or `expense` |
+
+Photo updates return a safe user DTO. Invalid images return 400, conflicting changes 409 and provider failures 503. Demo sessions cannot change account settings.
+
+## Transactions
+
+All routes require authentication. Mutations also require CSRF. The server checks the category is accessible and matches the transaction type.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/transactions` | Optional filters below; 200 with `transactions`, `pagination` and `summary` |
+| `POST /api/transactions` | Required `type`, `amount`, `categoryId`, `date`; optional `title`, `paymentMethod`, `note`. 201 with `data.transaction` |
+| `GET /api/transactions/:id` | 200 with owned transaction; 404 if unavailable |
+| `PATCH /api/transactions/:id` | At least one editable field; optional integer `revision`. 200 with updated transaction; 409 for a stale revision |
+| `GET /api/transactions/:id/history` | 200 with timestamped before/after snapshots |
+| `DELETE /api/transactions/:id` | Optional `revision` query; 200 with deleted ID, time and revision |
+| `GET /api/transactions/recently-deleted` | Paginated owned entries still within the recovery window |
+| `POST /api/transactions/:id/restore` | Optional JSON `revision`; 200 with restored transaction |
+| `DELETE /api/transactions` | Soft-delete all active owned entries; demo restrictions apply |
+
+`type` is `income` or `expense`. Amounts are positive decimal strings with at most two fractional digits, up to ₹100 crore. The server converts to integer paise. Title is optional, max 120 characters; note max 500. Payment method is optional `Cash` or `Digital / UPI`; null or empty clears it on update. Dates must be valid calendar dates or supported ISO timestamps. IDs must be valid ObjectIds.
+
+List filters are `type`, `categoryId`, `paymentMethod`, `search` (max 100 characters), `startDate` and `endDate`. Date-only end dates include the UTC day. `sortBy` is `date`, `amountPaise` or `createdAt`; default `date`. `sortOrder` is `asc` or `desc`, default `desc`. `page` defaults to 1; `limit` defaults to 10 and ranges from 1 to 50. A stale revision returns 409. Deleted entries can be restored for 30 days; cleanup permanently removes expired entries. Active reports exclude deleted entries.
+
+Example creation body; replace the category ID with an accessible expense category
 
 ```json
 {
@@ -58,7 +81,7 @@ This fictional request uses a placeholder category ID. Replace it with an ID fro
 }
 ```
 
-On success, HTTP 201 returns a transaction. This example shows selected fields only.
+A 201 response includes the saved transaction. Selected fields
 
 ```json
 {
@@ -74,37 +97,69 @@ On success, HTTP 201 returns a transaction. This example shows selected fields o
 }
 ```
 
-Amounts are decimal strings in rupees on input and integer paise for calculations. Dates must be valid calendar dates or supported ISO timestamps. Corrections and restores can include a revision to detect stale changes.
+## Reports and budgets
 
-## Example guidance
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/dashboard/summary` | Authenticated; optional `month=YYYY-MM` and `recentLimit` 1–10 |
+| `GET /api/reports/spending` | Authenticated; `period=month&year=2026&month=12` or `period=year&year=2026` |
+| `GET /api/reports/spending/export` | Same period query; CSV download with formula protection |
+| `GET /api/reports/spending/compare` | Active Pro; month/year query above or `period=custom` with `startDate`, `endDate`, `compareStartDate`, `compareEndDate` |
+| `GET /api/reports/spending/pdf-data` | Active Pro; month/year query plus optional `comparison=none|previous|custom`. Custom requires the four dates above. Returns JSON for browser PDF generation |
+| `GET /api/budgets` | Active Pro; required `year` and `month`, current or past UTC month |
+| `POST /api/budgets` | Active Pro, CSRF; `categoryId`, `year`, `month`, `limitAmount`. 201; duplicate category/month 409 |
+| `PATCH /api/budgets/:id` | Active Pro, CSRF; `limitAmount` only. 200 |
+| `DELETE /api/budgets/:id` | Active Pro, CSRF; deletes the limit, not transactions. 200 |
 
-Send `POST /api/money-guide/guidance` with cookies and CSRF protection.
+Budget amounts are decimal strings. A create body can be `{ "categoryId": "000000000000000000000001", "year": 2026, "month": 12, "limitAmount": "10000.00" }`. The category must be an accessible expense category. Spending and remaining amounts are derived from active expenses through the current time. Report periods use UTC; future periods are rejected. Custom comparison periods must be valid, equal in length, non-overlapping, at most 366 days each and not in the future. Undefined percentage changes and zero-income savings rates are null. PDF data is bounded; CSV exports are separately limited. See report validators and services for current limits.
 
-```json
-{
-  "tool": "purchaseAssistant",
-  "amount": "2500.00"
-}
-```
+## Savings goals
 
-The response contains a guidance object in `data`. It includes a rule-based mode, summary, facts, assumptions and recommendations. The server calculates financial values from the signed-in user's records. It can request clarification when the question is unclear.
+All routes require active Pro. Mutations require CSRF and a full account. Expiry preserves records. Contributions record progress only; they do not transfer money or change transactions.
 
-The tool names are `askAi`, `spendingInsights`, `budgetPlanner`, `purchaseAssistant`, `savingsPlanner` and `monthlyReview`. The public `askAi` name is a compatibility identifier. It does not mean the public route calls Gemini. A savings plan also needs a month count; the question tool needs a question.
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/savings-goals` | Optional `before` cursor and `limit` 1–20, default 20 |
+| `POST /api/savings-goals` | Strict body: `title` (1–80), `targetAmount` (decimal string), optional `targetDate` (UTC date or null). 201 |
+| `PATCH /api/savings-goals/:goalId` | At least one editable field plus required integer `revision`. 200 or 409 if stale |
+| `DELETE /api/savings-goals/:goalId` | Body `{ "revision": 0 }` with current revision. Deletes goal and contributions atomically |
+| `GET /api/savings-goals/:goalId/contributions` | Optional `before` cursor and `limit` 1–50, default 20 |
+| `POST /api/savings-goals/:goalId/contributions` | UUID `Idempotency-Key` header; `amount`, optional `contributionDate` and `note` (max 160). 201 new, 200 replay |
+| `PATCH /api/savings-goals/:goalId/contributions/:contributionId` | At least one of amount, contributionDate or note, plus required `revision` |
+| `DELETE /api/savings-goals/:goalId/contributions/:contributionId` | Body with required `revision`. 200 with updated goal progress |
 
-## Common parameters
+For example, create `{ "title": "Laptop", "targetAmount": "45000.00", "targetDate": "2027-12-31" }`, then submit `{ "amount": "500.00", "note": "Monthly savings" }` with a new UUID header. The contribution date defaults to today in UTC; future dates are rejected. Target dates may be in the past. Amounts use the same positive decimal-string limit as transactions.
 
-- Dashboard: `month=YYYY-MM` and optional `recentLimit` from 1 to 10.
-- Transactions: optional `type`, `categoryId`, `paymentMethod`, `search`, `startDate` and `endDate`. Sort by `date`, `amountPaise` or `createdAt` with `sortOrder=asc` or `desc`. Pages start at 1 and the limit is at most 50.
-- Budgets: use `year` and `month` for listing. Creation also needs `categoryId` and a decimal-string `limitAmount`. Updating a budget changes its limit.
-- Goals: create with `title`, `targetAmount` and an optional `targetDate`. Contributions take a decimal-string `amount`, optional date and note. Updates and deletions use revisions to prevent stale writes.
-- Profile photos: send a multipart field named `photo`. The server accepts still JPEG, PNG or WebP images up to 5 MB and validates the image before storing it.
+A repeated key with the same normalized original payload returns the existing contribution, even after correction. Different payloads or a retry after removal return 409. A user can have 20 goals and 500 distinct contribution submissions per goal; removing a contribution does not free its key or submission allowance. Goal and contribution revisions prevent stale changes. Missing or unowned resources return 404.
 
-## Validation and limits
+## Payments
 
-Zod validates route inputs. Ownership is checked in services; active Pro is checked on the server for restricted features. A contribution creation requires a UUID `Idempotency-Key` header to prevent duplicate submissions. Goal updates and deletions require the current revision.
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/payments/history` | Authenticated history, membership expiry and days remaining |
+| `POST /api/payments/create-order` | Full account, CSRF; 201 with `orderId`, `amount` (19900 paise), `currency` and public `keyId` |
+| `POST /api/payments/verify` | Full account, CSRF; `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature`. 200 with status, user or null, order and payment IDs |
+| `POST /api/payments/:orderId/reconcile` | Full account, CSRF; optional `{ "checkoutClosed": true }`. 200 with status and receipt eligibility |
 
-Monthly reports use `period=month&year=2026&month=12`. Yearly reports use `period=year&year=2026`. Comparison also accepts two equal-duration, non-overlapping custom ranges of at most 366 days each. Periods use UTC and exclude future records beyond the effective cutoff.
+The server verifies the HMAC signature and checks the gateway payment against the stored owned order, amount and currency. Only a captured payment grants Pro. Authorized or created attempts remain pending; failed attempts do not grant access. A closed checkout can be marked cancelled only when the gateway confirms a created order with no attempts. Recheck can discover a later capture.
 
-Common outcomes include 400 for invalid input, 401 for missing or expired sessions, 403 for denied access or CSRF, 404 for unavailable records, 409 for conflicts and 429 for rate limits. Gateway or database failures must not grant membership.
+Verification and reconciliation share atomic fulfillment. A unique payment ID and MongoDB transaction prevent a second extension. A successful renewal adds 30 days to an unexpired membership, otherwise to the current time. Provider or transaction failures do not grant membership. Paid receipts require an eligible recorded timestamp; missing historical details are not invented. Razorpay is restricted to Test Mode.
 
-CSV is returned as a file with formula protection. PDF report data is returned as JSON to the browser for PDF generation. Receipts require verified paid records. See the [payment flow](assets/diagrams/payment-flow.svg) and [authentication flow](assets/diagrams/authentication-flow.svg).
+## Money Guide and errors
+
+`POST /api/money-guide/guidance` requires authentication and CSRF. `tool` is one of `askAi`, `spendingInsights`, `budgetPlanner`, `purchaseAssistant`, `savingsPlanner` or `monthlyReview`. The first requires a `question` of 1–300 characters. Budget, purchase and savings tools require a decimal-string `amount`. Purchase may include a different `comparisonAmount`; savings also requires integer `months` from 1–120. Other fields are rejected.
+
+For example, `{ "tool": "purchaseAssistant", "amount": "2500.00" }` returns guidance in `data` with recorded facts, assumptions and recommendations. Unclear questions can return a clarification. The public route uses local rules, not Gemini. Internal chat routes require separate development gates and are unavailable in production.
+
+| Status | Typical meaning |
+| --- | --- |
+| 400 | Invalid input, ID, date or signature |
+| 401 | Missing/expired session or invalid login |
+| 403 | CSRF/origin check, demo restriction or inactive Pro |
+| 404 | Missing or unowned resource |
+| 409 | Duplicate, stale revision, capacity or idempotency conflict |
+| 413 | Request or export exceeds a configured bound |
+| 429 | Rate limit |
+| 503 | Database, provider or required transaction capability unavailable |
+
+See [database rules](DATABASE.md) for integrity constraints and [architecture](ARCHITECTURE.md) for request handling. Route validators and services remain authoritative for exact contracts.

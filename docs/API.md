@@ -6,8 +6,9 @@ The API is mounted under `/api`. JSON responses usually contain `success` and `d
 
 1. Request `GET /api/auth/csrf-token` and keep the response cookies.
 2. Send the returned CSRF token in the `X-CSRF-Token` header for state-changing requests. Send cookies with requests, including login and registration.
-3. Login or registration sets an HttpOnly session cookie. Use `GET /api/auth/me` to read the current safe user profile.
-4. Logout uses CSRF protection and invalidates the session version. Protected routes check the session on the server.
+3. Registration creates the account and returns a safe user profile without an authenticated session. The user must log in separately.
+4. Successful login sets the HttpOnly session cookie. Use `GET /api/auth/me` to read the authenticated user's safe profile.
+5. Logout uses CSRF protection and invalidates the session version. Protected routes check the session on the server.
 
 The browser uses an explicit origin allow-list and credentialed requests. Never put tokens in URLs or browser storage. Demo sessions have additional write restrictions.
 

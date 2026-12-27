@@ -134,9 +134,9 @@ The query measurement used 10,000 synthetic transactions. Bundle reductions meas
 
 ## Testing
 
-**Milestone 19.9A** passed **195 backend tests, 130 frontend tests and 3 isolated E2E tests**, plus the production build. Afterward, a test-only email fixture correction passed **4 focused model tests**. The full suites were not rerun after that correction. An earlier focused checkpoint passed 69 frontend and 12 guarded backend tests.
+The [latest CI run](https://github.com/rahul769014/rupeeflow-expense-tracker/actions/runs/52084378035) passed **132 frontend tests across 21 files**, **195 backend tests across 32 files**, and the production build. The [CI workflow](.github/workflows/ci.yml) runs the frontend and guarded backend suites and builds the client.
 
-The [CI workflow](.github/workflows/ci.yml) runs frontend and guarded backend tests and builds the client. Check its run history for the latest results. [Testing summary](docs/assets/diagrams/testing-summary.svg)
+A separate local verification passed **3 isolated E2E tests**. E2E tests were not part of that CI run. Earlier focused results and historical full-suite counts are shown in the [testing summary](docs/assets/diagrams/testing-summary.svg).
 
 ## Setup
 
